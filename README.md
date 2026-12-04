@@ -177,7 +177,7 @@ Avec `--sans-ia`, les clips gardent le classement par signaux et reçoivent un t
 
 **Webcam** (`webcam.py`). 24 images sont prises tout au long du replay. Le détecteur de visages YuNet (OpenCV) passe sur chacune ; le visage du streamer est celui qui revient au même endroit. Autour de lui, le panneau de la caméra est la zone qui ne change presque pas pendant que le jeu, lui, change ; un bandeau collé dessous (objectif d'abonnements) est retiré. À défaut, le cadre est donné par ses bords fixes, puis par une zone 16:9 autour du visage.
 
-**Montage** (`montage.py`). FFmpeg découpe la webcam et le jeu sans déformer l'image et les empile. La webcam, très agrandie, est légèrement renforcée en netteté. Le rythme d'origine est gardé jusqu'à 60 images par seconde, l'encodage est en H.264 CRF 17. Le son est mesuré puis ramené à −14 LUFS en deux passages. Il faut un replay en 720p au moins : en dessous, la webcam agrandie est floue.
+**Montage** (`montage.py`). FFmpeg découpe la webcam et le jeu sans déformer l'image et les empile. La webcam, très agrandie, est légèrement renforcée en netteté. Le rythme d'origine est gardé jusqu'à 60 images par seconde, l'encodage est en H.264 CRF 18. Le son du montage (accroche comprise) est mesuré, puis ramené à −14 LUFS par un gain fixe ; un limiteur rabote les crêtes. loudnorm ne sert qu'à mesurer : appliqué, il passe en mode dynamique dès que les crêtes le gênent, et déforme alors les trois premières secondes du clip. Il faut un replay en 720p au moins : en dessous, la webcam agrandie est floue.
 
 **Sous-titres** (`sous_titres.py`). Les mots de la transcription s'affichent par groupes de trois sous la webcam, le mot prononcé en jaune.
 

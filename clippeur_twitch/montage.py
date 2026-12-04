@@ -11,7 +11,10 @@ from clippeur_twitch.video import DOSSIER_SORTIE, Suivi, format_horodatage, info
 
 LARGEUR, HAUTEUR = 1080, 1920
 PART_WEBCAM = 1 / 3  # part de la hauteur donnée à la webcam
-NORMALISATION_SON = "loudnorm=I=-14:TP=-1.5:LRA=11"  # niveau visé par TikTok
+CIBLE_SON = -14.0  # LUFS, niveau visé par TikTok
+CRETE_MAXIMALE = -2.0  # dBFS, sous le −1,5 dBTP habituel : marge pour l'encodage AAC
+GAIN_MAXIMUM = 20.0  # dB : un clip presque muet n'est pas poussé jusqu'au souffle
+NORMALISATION_SON = f"loudnorm=I={CIBLE_SON:g}:TP=-1.5:LRA=11"  # sert seulement à mesurer
 FONDU_SON = 0.08  # secondes
 FONDU_COUPE = 0.03  # secondes, à chaque raccord entre deux plans
 ECHELLE = "flags=lanczos"
@@ -82,11 +85,22 @@ def filtre_video(largeur: int, hauteur: int, cadre: dict | None, part_webcam: fl
             f"[cam][jeu]vstack=inputs=2")
 
 
-def mesurer_son(video: Path, debut: float, fin: float) -> dict | None:
-    """Premier passage : niveau sonore réel du clip, pour le régler ensuite sans écraser sa dynamique."""
+def mesurer_son(video: Path, debut: float, fin: float,
+                 morceaux: list[tuple[float, float]] | None = None) -> dict | None:
+    """Premier passage : niveau sonore réel du clip, pour le régler ensuite sans écraser sa dynamique.
+
+    `morceaux` : passages réellement montés (accroche puis plans gardés) ; on mesure alors exactement ce
+    qu'on entendra, sans les blancs coupés qui feraient croire le clip plus calme qu'il n'est.
+    """
+    morceaux = morceaux or [(debut, fin)]
+    entrees = []
+    for a, b in morceaux:
+        entrees += ["-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", str(video)]
+    assemblage = ("".join(f"[{i}:a:0]" for i in range(len(morceaux))) + f"concat=n={len(morceaux)}:v=0:a=1,"
+                  if len(morceaux) > 1 else "[0:a:0]")
     resultat = subprocess.run(
-        ["ffmpeg", "-hide_banner", "-nostats", "-ss", str(debut), "-t", str(fin - debut), "-i", str(video),
-         "-map", "0:a:0", "-vn", "-af", f"{NORMALISATION_SON}:print_format=json", "-f", "null", "-"],
+        ["ffmpeg", "-hide_banner", "-nostats", *entrees,
+         "-filter_complex", f"{assemblage}{NORMALISATION_SON}:print_format=json", "-vn", "-f", "null", "-"],
         capture_output=True, text=True, errors="replace")
     blocs = re.findall(r'\{[^{}]*"input_i"[^{}]*\}', resultat.stderr)
     if resultat.returncode != 0 or not blocs:
@@ -102,14 +116,20 @@ def mesurer_son(video: Path, debut: float, fin: float) -> dict | None:
 
 
 def filtre_son(mesure: dict | None, duree: float) -> str:
-    """Volume ramené à −14 LUFS, avec un fondu très court aux deux bouts pour éviter un « clac » à la coupe."""
-    filtre = NORMALISATION_SON
-    if mesure:
-        # Avec les valeurs mesurées, le gain est le même sur tout le clip : pas d'effet de pompage.
-        filtre += (f":measured_I={mesure['input_i']}:measured_TP={mesure['input_tp']}"
-                   f":measured_LRA={mesure['input_lra']}:measured_thresh={mesure['input_thresh']}"
-                   f":offset={mesure['target_offset']}:linear=true")
-    return f"{filtre},afade=t=in:d={FONDU_SON},afade=t=out:st={max(0.0, duree - FONDU_SON):.3f}:d={FONDU_SON}"
+    """Volume ramené à −14 LUFS, avec un fondu très court aux deux bouts pour éviter un « clac » à la coupe.
+
+    Le gain est fixe sur tout le clip, calculé sur la mesure du premier passage ; les crêtes qui
+    dépasseraient sont rabotées par un limiteur. On n'utilise pas loudnorm pour appliquer le gain : dès que
+    ses crêtes l'en empêchent (le cas de presque tous les lives, calmes avec des cris), il passe en mode
+    dynamique, qui travaille sur une fenêtre de 3 s et déforme le son des trois premières secondes du clip.
+    """
+    fondus = f"afade=t=in:d={FONDU_SON},afade=t=out:st={max(0.0, duree - FONDU_SON):.3f}:d={FONDU_SON}"
+    if not mesure:
+        return fondus  # clip muet ou mesure impossible : le son est laissé tel quel
+    gain = min(max(CIBLE_SON - float(mesure["input_i"]), -20.0), GAIN_MAXIMUM)
+    # Retard du limiteur compensé (latency) : le son reste calé sur l'image.
+    return (f"volume={gain:.2f}dB,alimiter=limit={10 ** (CRETE_MAXIMALE / 20):.4f}:attack=5:release=80"
+            f":level=false:latency=true,{fondus}")
 
 
 def commande(video: Path, debut: float, fin: float, cadre: dict | None, destination: Path,
@@ -269,7 +289,8 @@ def exporter(video: Path, clips: list[dict], cadre: dict | None, suivi: Suivi, p
                 if st.ecrire_ass(mots, Path(travail) / "st.ass", LARGEUR, HAUTEUR, y_texte, titre,
                                  duree_titre or 0.0, y_titre, duree):
                     fichier_ass = "st.ass"
-            mesure = mesurer_son(video, clip["debut"], clip["fin"])
+            mesure = mesurer_son(video, clip["debut"], clip["fin"],
+                                 ([(accroche["debut"], accroche["fin"])] if accroche else []) + plans)
             _lancer(commande(video, clip["debut"], clip["fin"], cadre, temporaire, part_webcam, centre_jeu,
                              fichier_ass, mesure, accroche, plans), duree, suivi_clip, Path(travail))
         temporaire.replace(dossier / nom)  # un export interrompu ne passe jamais pour un clip complet

@@ -701,3 +701,15 @@ def test_le_clip_s_ouvre_sur_un_debut_de_phrase():
     longue = phrase(2.0, *["mot"] * 30) + phrase(13.0, "Non", "mais", "c'est", "pas", "grave.")
     assert coupes.caler_debut(10.9, longue) == 12.88  # entamée depuis trop longtemps : on va à la suivante
     assert coupes.caler_debut(12.5, mots) == 12.5  # déjà dans un blanc : rien ne bouge
+
+
+def test_son_a_gain_fixe_sans_mode_dynamique():
+    # Live calme avec des cris : +7,5 dB demandés, crêtes déjà à −3,3 dBTP. loudnorm passerait en mode
+    # dynamique et déformerait les trois premières secondes ; le gain doit rester fixe, les crêtes limitées.
+    mesure = {"input_i": "-21.50", "input_tp": "-3.29", "input_lra": "6.0", "input_thresh": "-32.0",
+              "target_offset": "0.2"}
+    filtre = montage.filtre_son(mesure, 60.0)
+    assert "loudnorm" not in filtre
+    assert filtre.startswith("volume=7.50dB,alimiter=")
+    assert "latency=true" in filtre and "afade=t=out:st=59.920" in filtre
+    assert montage.filtre_son(None, 60.0).startswith("afade=t=in")
