@@ -119,6 +119,7 @@
   .regle { grid-column: 2; position: relative; height: 22px; color: var(--texte-legende); font: 12px var(--mono); white-space: nowrap; }
   .regle span { position: absolute; top: 6px; transform: translateX(-50%); }
   .regle span:first-child { transform: none; }
+  .regle.rapprochee span:first-child { transform: translateX(-50%); }
 
   .zone-lecture { position: absolute; inset: 0; grid-column: 2; pointer-events: none; }
   .tete { position: absolute; top: 0; bottom: 0; width: 1.5px; margin-left: -.75px; background: var(--accent); }
@@ -407,8 +408,11 @@ clipper_une_chaine.bat</code></pre>
   const premiere = t => t.replace(/^./, c => c.toUpperCase());
   const CLIP = F.clips[0];  // celui de la vidéo
 
-  const COMPLETE = { debut: 0, fin: F.duree, pistes: F.pistes };
-  const RAPPROCHEE = { debut: F.zoom.debut, fin: F.zoom.fin, pistes: F.zoom.pistes };
+  const CLIP0 = F.clips[0];
+  const COMPLETE = { debut: 0, fin: F.duree, pistes: F.pistes, origine: 0, pas: F.duree / F.pistes.globale.length };
+  // La vue rapprochée commence pile au début de la scène : la tête de lecture part du bord gauche.
+  const RAPPROCHEE = { debut: (CLIP0.montage[1] || CLIP0.montage[0] || [CLIP0.debut])[0], fin: F.zoom.fin,
+                       pistes: F.zoom.pistes, origine: F.zoom.debut, pas: F.zoom.pas };
   let vue = COMPLETE;
   const pc = s => `${((s - vue.debut) / (vue.fin - vue.debut) * 100).toFixed(3)}%`;
   const dedansVue = (a, b) => b > vue.debut && a < vue.fin;
@@ -431,10 +435,11 @@ clipper_une_chaine.bat</code></pre>
   // Une courbe en escalier par signal, de 0 (en bas) à 1 (en haut).
   function courbe(trace, valeurs, couleur) {
     const n = valeurs.length;
+    const x0 = (vue.debut - vue.origine) / vue.pas, x1 = (vue.fin - vue.origine) / vue.pas;  // partie visible
     let d = "M0 100";
     valeurs.forEach((v, i) => { const y = 100 - Math.min(v, 1) * 92; d += ` L${i} ${y} L${i + 1} ${y}`; });
     d += ` L${n} 100 Z`;
-    trace.innerHTML = `<svg viewBox="0 0 ${n} 100" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="${couleur}"/></svg>`;
+    trace.innerHTML = `<svg viewBox="${x0} 0 ${x1 - x0} 100" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="${couleur}"/></svg>`;
   }
 
   let elements = [], tete = null, survol = null;
@@ -483,11 +488,12 @@ clipper_une_chaine.bat</code></pre>
     // Règle : toutes les 30 minutes sur le live entier, toutes les minutes de près.
     const regle = document.createElement("div");
     regle.className = "regle";
-    const pas = vue === COMPLETE ? 1800 : 60;
+    regle.classList.toggle("rapprochee", vue === RAPPROCHEE);
+    const pas = vue === COMPLETE ? 1800 : 30;
     for (let s = Math.ceil(vue.debut / pas) * pas; s < vue.fin - pas / 3; s += pas) {
       const span = document.createElement("span");
       span.textContent = vue === COMPLETE ? (s === 0 ? "0" : `${Math.floor(s / 3600)} h${s % 3600 ? " 30" : ""}`)
-                                          : heure(s).slice(0, -3).replace(":", " h ");
+                                          : heure(s);
       span.style.left = pc(s);
       regle.append(span);
     }
@@ -517,19 +523,21 @@ clipper_une_chaine.bat</code></pre>
   const bouton = document.getElementById("lecture"), horloge = document.getElementById("horloge");
   const boutonVue = document.getElementById("vue");
 
-  function placer(s, note) {
+  function placer(s, note, instant = s) {
     tete.style.left = pc(Math.min(Math.max(s, vue.debut), vue.fin));
     tete.style.display = s >= vue.debut && s <= vue.fin ? "" : "none";
-    horloge.textContent = `${heure(s)} dans le live${note ? " · " + note : ""}`;
+    horloge.textContent = `${heure(instant)} dans le live${note ? " · " + note : ""}`;
     const dedans = F.clips.find(c => s >= c.debut && s <= c.fin);
     if (dedans && !survol && !elements.find(x => x.c === dedans)?.bloc.classList.contains("choisi")) choisir(dedans);
   }
 
   function suivre() {
     const { s, morceau } = instantDuLive(video.currentTime);
-    const note = morceau === 0 && CLIP.montage.length > 1 ? "accroche d'ouverture, prise plus loin dans le clip"
+    const note = morceau === 0 && CLIP.montage.length > 1 ? "accroche d'ouverture, montrée avant le début de la scène"
                                                          : `morceau ${morceau} sur ${CLIP.montage.length - 1}, blancs coupés`;
-    placer(s, note);
+    // Pendant l'accroche, la tête attend au début du clip : la vidéo n'a pas encore commencé la scène.
+    // Le morceau d'où vient l'accroche est encadré, plus loin sur la ligne « Découpage ».
+    placer(morceau === 0 && CLIP.montage.length > 1 ? CLIP.montage[1][0] : s, note, s);
     document.querySelectorAll(".extrait.joue").forEach(x => x.classList.remove("joue"));
     elements.filter(x => x.c === CLIP)[vue === RAPPROCHEE ? morceau : 0]?.bloc.classList.add("joue");
     if (!video.paused && !video.ended) requestAnimationFrame(suivre);

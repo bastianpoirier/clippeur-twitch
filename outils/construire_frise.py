@@ -14,7 +14,7 @@ from pathlib import Path
 
 RACINE = Path(__file__).resolve().parent.parent
 POINTS = 400  # largeur de la figure : au-delà, on ne voit plus la différence
-MARGE_ZOOM = 150  # secondes montées de part et d'autre du clip dans la vue rapprochée
+MARGE_ZOOM = 15  # secondes montrées après la fin du clip dans la vue rapprochée
 
 
 def _resumer(valeurs: list[float], points: int) -> list[float]:
@@ -57,7 +57,8 @@ def main(dossier: Path) -> None:
     }
     # Vue rapprochée autour du clip n° 1 (celui de la vidéo de la page), à la pleine précision du rapport.
     premier = clips[0]
-    debut, fin = max(0, premier["debut"] - MARGE_ZOOM), min(rapport["duree"], premier["fin"] + MARGE_ZOOM)
+    # Elle commence au début du clip : la tête de lecture part du bord gauche quand la vidéo démarre.
+    debut, fin = premier["debut"], min(rapport["duree"], premier["fin"] + MARGE_ZOOM)
     i, j = int(debut // pas), int(-(-fin // pas))
     frise["zoom"] = {"debut": i * pas, "fin": j * pas, "pas": pas,
                      "pistes": {c["nom"]: c["valeurs"][i:j] for c in rapport["courbes"]}}
