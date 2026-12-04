@@ -1,0 +1,11 @@
+faster-whisper
+huggingface_hub
+llama-cpp-python
+numpy
+onnxruntime
+opencv-python-headless
+pytest
+python-dotenv
+rapidocr
+requests
+yt-dlp

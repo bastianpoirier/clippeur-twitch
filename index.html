@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clippeur Twitch</title>
+<meta name="description" content="Un programme qui repère les moments forts d'un live Twitch et les monte en clips verticaux pour TikTok. Python, FFmpeg, Whisper, llama.cpp, ONNX Runtime, OpenCV. Adaptation de Clippeur de film.">
+<meta name="author" content="Bastian Poirier">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Clippeur Twitch">
+<meta property="og:description" content="Repère les moments forts d'un live Twitch et les monte en clips verticaux pour TikTok. Sur un PC, sans service payant.">
+<meta property="og:image" content="https://bastianpoirier.github.io/clippeur-twitch/assets/apercu.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%23b4321f'/><rect x='10' y='5' width='12' height='22' rx='2' fill='%23f7f5f0'/><rect x='12' y='8' width='8' height='6' fill='%23b4321f'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<style>
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--fond); color: var(--texte);
+    font: 400 19px/1.6 var(--serif); font-optical-sizing: auto;
+  }
+  ::selection { background: var(--accent-fond); }
+  a { color: var(--lien); text-decoration-thickness: 1px; text-underline-offset: .18em; }
+  a:hover { text-decoration-thickness: 2px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .colonne { max-width: 40rem; margin: 0 auto; padding: 0 20px; }
+  .large { max-width: 62rem; margin: 0 auto; padding: 0 20px; }
+
+  header.haut { border-bottom: 1px solid var(--filet); }
+  header.haut .large { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding-top: 14px; padding-bottom: 14px;
+    font: 15px/1.4 var(--sans); }
+  header.haut a { color: var(--texte); text-decoration: none; }
+  header.haut a:hover { text-decoration: underline; }
+  header.haut nav { display: flex; gap: 20px; flex-wrap: wrap; }
+
+  .titre { padding-top: 64px; }
+  h1 { font-size: clamp(42px, 7vw, 64px); font-weight: 500; line-height: 1.02; letter-spacing: -.02em; margin: 0 0 18px; }
+  .chapo { font-size: 23px; line-height: 1.45; color: var(--texte-second); margin: 0 0 22px; }
+  .signature { font: 14px/1.6 var(--sans); color: var(--texte-legende); margin: 0 0 8px; }
+
+  /* Encart « adaptation de Clippeur de film » */
+  .origine { display: flex; gap: 16px; align-items: flex-start; margin: 26px 0 0; padding: 16px 18px;
+    background: var(--fond-encart); border-left: 3px solid var(--accent); border-radius: 0 4px 4px 0;
+    font: 15.5px/1.55 var(--sans); color: var(--texte-second); }
+  .origine b { color: var(--texte); }
+  .origine .fleche { font: 600 22px/1 var(--sans); color: var(--accent); margin-top: 1px; }
+
+  /* Pastilles des langages et outils */
+  .pastilles { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 0; padding: 0; list-style: none; }
+  .pastilles li { font: 500 13.5px/1 var(--mono); padding: 7px 10px; border: 1px solid var(--filet-fort); border-radius: 3px; background: var(--fond); }
+  .pastilles li.langage { border-color: var(--accent); color: var(--accent); }
+
+  h2 { font-size: 30px; font-weight: 500; letter-spacing: -.01em; line-height: 1.2; margin: 56px 0 14px; }
+  h3 { font-size: 21px; font-weight: 600; line-height: 1.3; margin: 34px 0 6px; }
+  p { margin: 0 0 18px; }
+  ul.liste, ol.liste { padding-left: 1.2em; margin: 0 0 18px; }
+  ul.liste li, ol.liste li { margin-bottom: 8px; }
+  code { font: .82em var(--mono); background: var(--code-fond); padding: .1em .3em; border-radius: 3px; }
+  pre { font: 14px/1.6 var(--mono); background: var(--code-fond); border: 1px solid var(--filet); border-radius: 4px; padding: 14px 16px; overflow-x: auto; margin: 0 0 18px; }
+  pre code { background: none; padding: 0; font-size: inherit; }
+
+  pre.formule { font: 15px/1.7 var(--mono); background: none; border: none; border-left: 3px solid var(--accent); border-radius: 0; padding: 2px 0 2px 16px; }
+
+  /* Figure 1 : les signaux d'un live de trois heures */
+  figure.mesures { margin: 48px auto 8px; }
+  .pistes { position: relative; display: grid; grid-template-columns: 7.5rem 1fr; column-gap: 12px; row-gap: 3px; font: 12.5px/1 var(--sans); }
+  .pistes .nom { color: var(--texte-second); display: flex; align-items: center; justify-content: flex-end; text-align: right; }
+  .pistes .nom small { color: var(--texte-legende); font-size: 11px; margin-left: 4px; }
+  .pistes .trace { height: 30px; position: relative; border-bottom: 1px solid var(--filet); }
+  .pistes .trace svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .pistes .trace.globale { height: 44px; }
+  .pistes .trace.extraits { height: 26px; border-bottom: none; }
+  .extrait { position: absolute; top: 0; bottom: 0; min-width: 4px; padding: 0; border: none; cursor: pointer;
+    background: var(--texte-legende); opacity: .55; }
+  .extrait:hover, .extrait:focus-visible { opacity: .85; }
+  .extrait.choisi { background: var(--accent); opacity: 1; }
+  .regle { grid-column: 2; position: relative; height: 22px; color: var(--texte-legende); font: 12px var(--mono); white-space: nowrap; }
+  .regle span { position: absolute; top: 6px; transform: translateX(-50%); }
+  .regle span:first-child { transform: none; }
+
+  .zone-lecture { position: absolute; inset: 0; grid-column: 2; pointer-events: none; }
+  .tete { position: absolute; top: 0; bottom: 0; width: 1.5px; margin-left: -.75px; background: var(--accent); }
+  .controles { display: flex; align-items: center; gap: 12px; margin: 14px 0 0; font: 13px var(--mono); color: var(--texte-legende); }
+  .controles button { font: 500 13px var(--sans); color: var(--texte); background: none; border: 1px solid var(--filet-fort);
+    border-radius: 3px; padding: 5px 10px; cursor: pointer; }
+  .controles button:hover { border-color: var(--texte); }
+  figcaption { font: 14.5px/1.55 var(--sans); color: var(--texte-second); margin-top: 18px; max-width: 40rem; }
+  figcaption b { color: var(--texte); font-weight: 600; }
+  .lecture-extrait { font: 14.5px/1.55 var(--sans); min-height: 3.2em; margin-top: 10px; color: var(--texte); }
+  .lecture-extrait .heure { font-family: var(--mono); font-size: 13px; color: var(--texte-legende); }
+  @media (max-width: 600px) {
+    .pistes { grid-template-columns: 5.4rem 1fr; font-size: 11.5px; }
+    .pistes .nom small { display: none; }
+  }
+
+  /* Tableaux */
+  .tableau { overflow-x: auto; margin: 0 0 18px; }
+  table { border-collapse: collapse; width: 100%; font: 15px/1.45 var(--sans); }
+  th, td { text-align: left; vertical-align: top; padding: 9px 10px 9px 0; border-bottom: 1px solid var(--tableau-filet); }
+  th { font-weight: 600; font-size: 13px; color: var(--texte-second); border-bottom-color: var(--filet-fort); }
+  th.nombre { text-align: right; }
+  td.nombre { text-align: right; font-family: var(--mono); font-size: 13.5px; white-space: nowrap; }
+  td.heure { font-family: var(--mono); font-size: 13.5px; white-space: nowrap; }
+  td.outil { font-family: var(--mono); font-size: 13.5px; white-space: nowrap; color: var(--texte); }
+  td.role { color: var(--texte-second); }
+  tr.groupe td { font: 600 12.5px/1.4 var(--sans); letter-spacing: .04em; text-transform: uppercase; color: var(--accent);
+    padding-top: 20px; border-bottom-color: var(--filet-fort); }
+  tr.choisi td { background: var(--accent-fond); }
+  #lignes-tableau tr { cursor: pointer; }
+  .marque { font: 600 11px/1 var(--sans); letter-spacing: .03em; text-transform: uppercase; padding: 3px 6px; border-radius: 3px;
+    white-space: nowrap; }
+  .marque.repris { background: var(--fond-encart); color: var(--texte-second); border: 1px solid var(--filet-fort); }
+  .marque.nouveau { background: var(--accent-fond); color: var(--accent); }
+
+  footer { border-top: 1px solid var(--filet); margin-top: 72px; padding: 22px 0 48px; font: 14px/1.6 var(--sans); color: var(--texte-legende); }
+  footer a { color: var(--texte-second); }
+
+  @media (max-width: 600px) {
+    body { font-size: 18px; }
+    .chapo { font-size: 20px; }
+    .titre { padding-top: 40px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="haut">
+  <div class="large">
+    <a href="./">Clippeur Twitch</a>
+    <nav><a href="https://bastianpoirier.github.io/clippeur-de-film/">Projet d'origine</a><a href="https://github.com/bastianpoirier/clippeur-twitch">Code</a></nav>
+  </div>
+</header>
+
+<main>
+  <div class="colonne titre">
+    <h1>Clippeur Twitch</h1>
+    <p class="chapo">Un programme qui regarde le replay d'un live Twitch, repère les moments forts et les monte en clips verticaux prêts pour TikTok : webcam en haut, jeu en dessous, paroles en sous-titres. Il tourne sur un PC sans carte graphique, et n'utilise aucun service payant.</p>
+    <p class="signature">Bastian Poirier · projet personnel · Python, FFmpeg, IA locale</p>
+    <div class="origine">
+      <span class="fleche" aria-hidden="true">↳</span>
+      <span><b>Adaptation de mon premier projet, <a href="https://bastianpoirier.github.io/clippeur-de-film/">Clippeur de film</a>.</b>
+        J'ai repris son moteur (reconnaissance des sons, note seconde par seconde, export FFmpeg) et je l'ai réorienté vers les lives Twitch, avec de nouveaux signaux, le montage vertical et l'envoi sur TikTok.</span>
+    </div>
+    <ul class="pastilles" aria-label="Langages et outils principaux">
+      <li class="langage">Python 3.12</li><li class="langage">HTML · CSS · JavaScript</li><li class="langage">Batch Windows</li>
+      <li>FFmpeg</li><li>Whisper</li><li>llama.cpp · Qwen 2.5</li><li>ONNX Runtime</li><li>OpenCV</li><li>RapidOCR</li><li>NumPy</li><li>yt-dlp</li><li>API TikTok</li><li>pytest</li>
+    </ul>
+  </div>
+
+  <figure class="mesures large" aria-labelledby="legende-fig1">
+    <div class="pistes" id="pistes"></div>
+    <div class="controles"><button type="button" id="lecture">Pause</button><span id="horloge">0:00:00</span></div>
+    <div class="lecture-extrait" id="lecture-extrait" aria-live="polite"></div>
+    <figcaption id="legende-fig1"><b>Fig. 1.</b> Ce que le programme mesure sur un vrai live de GTA RP de trois heures. Chaque ligne est un signal, calculé seconde par seconde ; la ligne du bas est la note qui en résulte. En haut, les cinq clips retenus. Survolez ou touchez un clip pour voir pourquoi il a été choisi. Seuls les chiffres sont publiés : ni image, ni paroles du live.</figcaption>
+  </figure>
+
+  <article class="colonne">
+    <h2>D'où vient le projet</h2>
+    <p>Mon premier projet, <a href="https://github.com/bastianpoirier/clippeur-de-film">Clippeur de film</a>, cherchait les meilleures scènes d'un film pour en faire des extraits d'une minute. Il fonctionnait, mais je n'ai jamais rien publié avec : sans les droits sur les films, ce n'était pas possible légalement.</p>
+    <p>Les lives Twitch posent le problème autrement. Beaucoup de streamers laissent leur communauté découper leurs lives, et les clips TikTok leur amènent de nouveaux spectateurs. La matière est aussi plus abondante : un live dure trois ou quatre heures, tous les jours, et personne n'a le temps de tout regarder pour trouver les deux minutes qui valent le coup.</p>
+    <p>J'ai donc repris le clippeur de film et je l'ai adapté. Les règles restent les mêmes : aucun service payant, pas d'API d'IA dans le cloud, tout sur mon PC. Ce qui change, c'est ce qu'on cherche. Dans un film, on cherche une réplique célèbre ; dans un live, on cherche une réaction : un fou rire, une dispute, un moment où le chat s'emballe.</p>
+
+    <h3>Ce qui vient de Clippeur de film, ce qui est nouveau</h3>
+    <div class="tableau">
+      <table>
+        <thead><tr><th>Brique</th><th></th><th>Ce qu'elle fait ici</th></tr></thead>
+        <tbody>
+          <tr><td>Reconnaissance des sons</td><td><span class="marque repris">repris</span></td><td>Le modèle AST en ONNX et le spectrogramme réécrit en NumPy repèrent rires, cris, explosions et coups de feu.</td></tr>
+          <tr><td>Note par seconde</td><td><span class="marque repris">repris</span></td><td>Chaque signal est cumulé une fois : la note de n'importe quelle fenêtre se lit avec une soustraction.</td></tr>
+          <tr><td>Transcription Whisper</td><td><span class="marque repris">repris</span></td><td>Désormais par morceaux de cinq minutes qui reprennent après une coupure, avec l'horaire de chaque mot.</td></tr>
+          <tr><td>Export FFmpeg à −14 LUFS</td><td><span class="marque repris">repris</span></td><td>Même normalisation du son, mais un montage vertical 1080×1920 à deux étages.</td></tr>
+          <tr><td>Chat, émotions, voix</td><td><span class="marque nouveau">nouveau</span></td><td>Les citations Wikiquote laissent la place au chat, aux expressions du visage et aux échanges entre deux voix.</td></tr>
+          <tr><td>Webcam, coupes, sous-titres</td><td><span class="marque nouveau">nouveau</span></td><td>Détection du cadre de la caméra, suppression des blancs, mots affichés au rythme de la parole.</td></tr>
+          <tr><td>IA locale et TikTok</td><td><span class="marque nouveau">nouveau</span></td><td>Un modèle de langage trie les candidats et écrit les titres ; les clips partent en brouillon sur TikTok.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Langages et outils</h2>
+    <p>Tout le programme est écrit en <b>Python</b>, environ 4 000 lignes réparties en un module par étape, plus 700 lignes de tests. Les modèles d'IA sont petits, gratuits, et tournent sur le processeur : ils sont téléchargés une fois depuis Hugging Face, puis toute l'analyse se fait sans connexion.</p>
+    <div class="tableau">
+      <table>
+        <thead><tr><th>Outil</th><th>Rôle dans le projet</th></tr></thead>
+        <tbody>
+          <tr class="groupe"><td colspan="2">Langages</td></tr>
+          <tr><td class="outil">Python 3.12</td><td class="role">Toute l'application : analyse, sélection, montage, publication, ligne de commande</td></tr>
+          <tr><td class="outil">HTML, CSS, JS</td><td class="role">Le rapport d'analyse (<code>rapport.html</code>, une courbe par signal) et cette page</td></tr>
+          <tr><td class="outil">Batch Windows</td><td class="role">Lancement en double-clic et mode automatique pour le planificateur de tâches</td></tr>
+          <tr class="groupe"><td colspan="2">Vidéo et son</td></tr>
+          <tr><td class="outil">FFmpeg</td><td class="role">Découpe, recadrage, empilement webcam et jeu, sous-titres incrustés, H.264, volume à −14 LUFS</td></tr>
+          <tr><td class="outil">NumPy</td><td class="role">Calcul de tous les signaux seconde par seconde, spectrogrammes, sommes cumulées</td></tr>
+          <tr class="groupe"><td colspan="2">IA locale, sur le processeur</td></tr>
+          <tr><td class="outil">faster-whisper</td><td class="role">Transcription du live entier, mot par mot, en français ou en anglais</td></tr>
+          <tr><td class="outil">llama.cpp + Qwen 2.5</td><td class="role">Modèle de langage de 4,7 Go : note d'intérêt des candidats, titres et légendes</td></tr>
+          <tr><td class="outil">ONNX Runtime</td><td class="role">Fait tourner trois modèles : AST (sons), FER+ (expressions du visage), WeSpeaker (empreinte de voix)</td></tr>
+          <tr><td class="outil">OpenCV + YuNet</td><td class="role">Détection du visage du streamer et du cadre de sa webcam</td></tr>
+          <tr><td class="outil">RapidOCR</td><td class="role">Lecture du texte affiché par le jeu : « Victoire », « Vous êtes mort », nom d'une zone</td></tr>
+          <tr class="groupe"><td colspan="2">Récupération et publication</td></tr>
+          <tr><td class="outil">yt-dlp</td><td class="role">Trouver et télécharger le dernier live terminé d'une chaîne, sans compte Twitch</td></tr>
+          <tr><td class="outil">TwitchDownloaderCLI</td><td class="role">Télécharger le chat d'une rediffusion</td></tr>
+          <tr><td class="outil">API TikTok</td><td class="role">Content Posting API, connexion OAuth avec PKCE, appels faits avec <code>requests</code></td></tr>
+          <tr class="groupe"><td colspan="2">Qualité</td></tr>
+          <tr><td class="outil">pytest</td><td class="role">Tests du chat, des tournures, de la sélection, des coupes, de la publication</td></tr>
+          <tr><td class="outil">Git, GitHub Pages</td><td class="role">Versions du code et publication de cette page</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Ce que fait le programme</h2>
+    <ol class="liste">
+      <li><b>Télécharger.</b> À partir du nom d'une chaîne, il trouve le dernier live terminé, le télécharge en 1080p60 et récupère son chat.</li>
+      <li><b>Transcrire.</b> Whisper écrit tout ce qui est dit, avec l'horaire de chaque mot. Une heure de live prend environ cinq minutes.</li>
+      <li><b>Mesurer.</b> Sept signaux sont calculés pour chaque seconde du live : chat, émotion, dialogue, paroles, gameplay, sons et volume.</li>
+      <li><b>Choisir.</b> Les pics les plus hauts deviennent des candidats, calés pour ne couper aucune phrase. Le modèle de langage local les relit et écarte ceux qui ne se comprennent pas seuls.</li>
+      <li><b>Monter.</b> FFmpeg place la webcam en haut et le jeu en dessous, coupe les blancs, ouvre sur le moment le plus fort et incruste les sous-titres.</li>
+      <li><b>Publier.</b> Les clips partent en brouillon dans l'application TikTok, avec une légende qui crédite la chaîne.</li>
+    </ol>
+
+    <h3>La note</h3>
+    <p>Comme pour les films, pas de modèle caché derrière : la note d'une seconde est une moyenne pondérée.</p>
+<pre class="formule">note = 0,35 × émotion
+     + 0,20 × dialogue
+     + 0,20 × chat
+     + 0,10 × paroles
+     + 0,05 × gameplay
+     + 0,05 × sons
+     + 0,05 × volume</pre>
+    <p>Chaque terme vaut entre 0 et 1. Un signal absent (pas de chat, vidéo trop petite pour lire le texte) laisse sa part aux autres. Quand deux signaux montent en même temps, la note gagne 10 % ; à trois, 25 %. Le classement final mêle ensuite 60 % de l'avis du modèle de langage et 40 % de cette note.</p>
+
+    <h2>Sur un live de trois heures</h2>
+    <p>Sur le live de la figure, le programme retient cinq clips d'une minute environ. Quatre tombent dans le même quart d'heure, une scène de jeu de rôle où le streamer se dispute puis rit avec d'autres joueurs : c'est là que l'émotion, le dialogue et la voix montent ensemble.</p>
+    <div class="tableau">
+      <table id="tableau">
+        <thead><tr><th class="nombre">N°</th><th>Début</th><th>Type</th><th class="nombre">Note</th><th class="nombre">IA</th><th>Pourquoi il a été retenu</th></tr></thead>
+        <tbody id="lignes-tableau"></tbody>
+      </table>
+    </div>
+    <p>Dans chaque clip, entre 8 et 23 secondes de blancs ont été coupées, puis le clip a été prolongé d'autant pour garder sa minute.</p>
+
+    <h2>Trois points moins simples qu'ils n'en ont l'air</h2>
+    <h3>Trouver la webcam</h3>
+    <p>Chaque streamer place sa caméra à un endroit différent, parfois ronde, parfois détourée. Le programme prend 24 images réparties sur le live et y cherche les visages avec YuNet : celui du streamer est le seul qui reste au même endroit. Autour de lui, le cadre de la caméra est la zone qui ne change presque pas pendant que le jeu, lui, change sans arrêt. Une image de contrôle montre le cadre retenu, et on peut le donner à la main si la détection se trompe.</p>
+    <h3>Couper les blancs sans couper les rires</h3>
+    <p>Un clip TikTok ne supporte pas les temps morts. Le programme retire tout passage de plus de 0,45 s où personne ne parle, mais garde un rire, un cri ou une fusillade : leur volume est comparé à celui des paroles du clip. Un fondu de trois centièmes de seconde évite le « clac » à chaque coupe, et les sous-titres sont recalés sur le nouveau montage.</p>
+    <h3>Faire juger un clip par une IA sans payer d'API</h3>
+    <p>Les signaux repèrent les moments où il se passe quelque chose, pas ceux qui valent d'être regardés. Qwen 2.5, un modèle de 7 milliards de paramètres compressé à 4,7 Go, tourne sur le processeur avec llama.cpp. Il lit les paroles et le chat de deux fois plus de candidats que demandé, et répond à des questions fermées (y a-t-il une dispute ? le passage se comprend-il seul ?) plutôt que de donner une note au hasard. Ses réponses sont gardées en cache : une relance ne le refait pas réfléchir.</p>
+
+    <h2>Ce qui ne va pas encore</h2>
+    <ul class="liste">
+      <li>Il faut compter environ une heure de calcul pour un live de trois heures.</li>
+      <li>Twitch ne donne pas d'accès officiel au chat d'une rediffusion : il passe par un outil externe.</li>
+      <li>Tant que TikTok n'a pas validé l'application, les clips arrivent en brouillon et se publient à la main.</li>
+      <li>En dessous de 720p, la webcam agrandie est floue.</li>
+      <li>Seuls le français et l'anglais sont pris en charge.</li>
+    </ul>
+
+    <h2>Essayer</h2>
+    <p>Pour l'installer (Windows, avec Python 3.12 et FFmpeg) :</p>
+<pre><code>git clone https://github.com/bastianpoirier/clippeur-twitch
+cd clippeur-twitch
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+clipper_une_chaine.bat</code></pre>
+    <p>Le dernier fichier demande le nom d'une chaîne, puis fait tout le reste et ouvre le dossier des clips. Les options, le mode automatique et l'envoi sur TikTok sont décrits dans le <a href="https://github.com/bastianpoirier/clippeur-twitch#readme">README</a>. Publier le live de quelqu'un d'autre demande son accord.</p>
+  </article>
+</main>
+
+<footer>
+  <div class="colonne">Bastian Poirier · <a href="https://github.com/bastianpoirier/clippeur-twitch">code source</a> · adapté de <a href="https://github.com/bastianpoirier/clippeur-de-film">Clippeur de film</a></div>
+</footer>
+
+<script src="assets/frise.js"></script>
+<script>
+  // Figure 1, dessinée à partir des mesures réelles de l'application (assets/frise.js).
+  const F = window.FRISE;
+  const pistes = document.getElementById("pistes");
+  const lecture = document.getElementById("lecture-extrait");
+  const heure = s => { s = Math.floor(s); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
+  const pc = s => `${(s / F.duree * 100).toFixed(3)}%`;
+  const premiere = t => t.replace(/^./, c => c.toUpperCase());
+
+  function ligne(nom, poids, classe) {
+    const etiquette = document.createElement("div");
+    etiquette.className = "nom";
+    etiquette.textContent = nom;
+    if (poids) etiquette.append(Object.assign(document.createElement("small"), { textContent: poids }));
+    const trace = document.createElement("div");
+    trace.className = "trace " + (classe || "");
+    pistes.append(etiquette, trace);
+    return trace;
+  }
+
+  // Une courbe en escalier par signal, de 0 (en bas) à 1 (en haut).
+  function courbe(trace, valeurs, couleur) {
+    const n = valeurs.length;
+    let d = "M0 100";
+    valeurs.forEach((v, i) => { const y = 100 - Math.min(v, 1) * 92; d += ` L${i} ${y} L${i + 1} ${y}`; });
+    d += ` L${n} 100 Z`;
+    trace.innerHTML = `<svg viewBox="0 0 ${n} 100" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="${couleur}"/></svg>`;
+  }
+
+  const zoneExtraits = ligne("Clips retenus", "", "extraits");
+  const elements = [];
+
+  function choisir(c) {
+    document.querySelectorAll(".choisi").forEach(x => x.classList.remove("choisi"));
+    elements.find(x => x.c === c).bloc.classList.add("choisi");
+    document.querySelector(`#tableau tr[data-numero="${c.numero}"]`)?.classList.add("choisi");
+    lecture.innerHTML = "";
+    const h = document.createElement("span");
+    h.className = "heure";
+    h.textContent = `n° ${c.numero} · ${c.type} · ${heure(c.debut)} → ${heure(c.fin)} · note ${Math.round(c.note * 100)} · IA ${c.interet}/10 · ${Math.round(c.blancs)} s de blancs coupés`;
+    lecture.append(h, document.createElement("br"), premiere(c.raison) + ".");
+  }
+
+  for (const c of F.clips) {
+    const bloc = document.createElement("button");
+    bloc.type = "button";
+    bloc.className = "extrait";
+    bloc.style.left = pc(c.debut);
+    bloc.style.width = pc(c.fin - c.debut);
+    bloc.setAttribute("aria-label", `Clip n° ${c.numero}, ${c.type}, de ${heure(c.debut)} à ${heure(c.fin)}`);
+    bloc.addEventListener("mouseenter", () => { survol = c; choisir(c); });
+    bloc.addEventListener("mouseleave", () => { survol = null; });
+    bloc.addEventListener("focus", () => choisir(c));
+    bloc.addEventListener("click", () => { allerA(c.debut); choisir(c); });
+    zoneExtraits.append(bloc);
+    elements.push({ c, bloc });
+  }
+
+  const signaux = [["emotion", "Émotion", "35 %"], ["dialogue", "Dialogue", "20 %"], ["chat", "Chat", "20 %"],
+                   ["paroles", "Paroles", "10 %"], ["gameplay", "Gameplay", "5 %"], ["sons", "Rires, cris", "5 %"], ["volume", "Volume", "5 %"]];
+  for (const [nom, libelle, poids] of signaux) {
+    const valeurs = nom === "sons" ? F.pistes.sons.map(v => v * 3) : F.pistes[nom];
+    courbe(ligne(libelle, poids), valeurs, `var(--piste-${nom})`);
+  }
+  const gMax = Math.max(...F.pistes.globale);
+  courbe(ligne("Note", "", "globale"), F.pistes.globale.map(v => v / gMax), "var(--accent)");
+
+  // Règle des heures : une graduation toutes les 30 minutes.
+  const regle = document.createElement("div");
+  regle.className = "regle";
+  for (let m = 0; m * 60 < F.duree - 600; m += 30) {
+    const s = document.createElement("span");
+    s.textContent = m === 0 ? "0" : `${Math.floor(m / 60)} h${m % 60 ? " 30" : ""}`;
+    s.style.left = pc(m * 60);
+    regle.append(s);
+  }
+  pistes.append(document.createElement("div"), regle);
+
+  // Tête de lecture : un tour du live en 40 secondes. Le clip qu'elle traverse est sélectionné,
+  // sauf si la souris est sur un autre. Un clic sur un clip y amène la tête.
+  const zone = document.createElement("div");
+  zone.className = "zone-lecture";
+  zone.style.gridRow = `1 / span ${pistes.querySelectorAll(".trace").length}`;
+  const tete = document.createElement("div");
+  tete.className = "tete";
+  zone.append(tete);
+  pistes.append(zone);
+
+  const bouton = document.getElementById("lecture"), horloge = document.getElementById("horloge");
+  const TOUR = 40000;
+  let position = 0, enLecture = !matchMedia("(prefers-reduced-motion: reduce)").matches, precedent = null, survol = null;
+
+  function allerA(secondes) { position = secondes / F.duree; dessiner(); }
+  function dessiner() {
+    const s = position * F.duree;
+    tete.style.left = `${position * 100}%`;
+    horloge.textContent = heure(s);
+    const dedans = F.clips.find(c => s >= c.debut && s <= c.fin);
+    if (dedans && !survol && !elements.find(x => x.c === dedans).bloc.classList.contains("choisi")) choisir(dedans);
+  }
+  function boucle(t) {
+    if (enLecture && precedent != null) position = (position + (t - precedent) / TOUR) % 1;
+    precedent = t;
+    dessiner();
+    requestAnimationFrame(boucle);
+  }
+  function majBouton() { bouton.textContent = enLecture ? "Pause" : "Lecture"; }
+  bouton.onclick = () => { enLecture = !enLecture; majBouton(); };
+  majBouton();
+
+  // Tableau des clips, du mieux noté au moins bien noté.
+  for (const c of F.clips) {
+    const tr = document.createElement("tr");
+    tr.dataset.numero = c.numero;
+    for (const [texte, classe] of [[c.numero, "nombre"], [heure(c.debut), "heure"], [c.type, ""],
+                                   [Math.round(c.note * 100), "nombre"], [`${c.interet}/10`, "nombre"], [premiere(c.raison), ""]]) {
+      const td = document.createElement("td");
+      td.textContent = texte;
+      if (classe) td.className = classe;
+      tr.append(td);
+    }
+    tr.addEventListener("click", () => { allerA(c.debut); choisir(c); });
+    document.getElementById("lignes-tableau").append(tr);
+  }
+
+  choisir(F.clips[0]);
+  if (!enLecture) allerA(F.clips[0].debut);
+  requestAnimationFrame(boucle);
+</script>
+</body>
+</html>
