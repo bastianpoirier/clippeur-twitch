@@ -52,6 +52,30 @@
   .origine b { color: var(--texte); }
   .origine .fleche { font: 600 22px/1 var(--sans); color: var(--accent); margin-top: 1px; }
 
+  /* Encart « IA locale », en tête de page */
+  .ia-locale { margin: 26px 0 0; padding: 18px 20px; border: 1.5px solid var(--accent); border-radius: 4px;
+    font: 15.5px/1.6 var(--sans); color: var(--texte-second); }
+  .ia-locale p { margin: 0; }
+  .ia-locale .ia-titre { font: 600 17px/1.35 var(--sans); color: var(--accent); margin-bottom: 6px; }
+  .ia-locale b { color: var(--texte); }
+  .pastilles li.ia { background: var(--accent); border-color: var(--accent); color: var(--fond); }
+
+  /* Tableau des modèles */
+  td.taille { font-family: var(--mono); font-size: 13.5px; white-space: nowrap; text-align: right; color: var(--texte-second); }
+
+  /* Figure 2 : les deux parts de la note finale */
+  figure.parts { margin: 26px 0 8px; }
+  .barres { display: grid; grid-template-columns: 2.2rem 1fr 3.4rem; column-gap: 10px; row-gap: 8px; align-items: center;
+    font: 13px/1 var(--sans); }
+  .barres .num { font: 500 13px var(--mono); color: var(--texte-second); text-align: right; }
+  .barres .barre { display: flex; height: 22px; background: var(--fond-encart); border-radius: 2px; overflow: hidden; }
+  .barres .barre span { display: flex; align-items: center; padding: 0 6px; font: 500 11.5px var(--mono); white-space: nowrap; overflow: hidden; }
+  .barres .part-ia { background: var(--accent); color: var(--fond); }
+  .barres .part-signaux { background: var(--texte-legende); color: var(--fond); }
+  .barres .total { font: 600 13.5px var(--mono); text-align: right; }
+  .legende-barres { display: flex; gap: 18px; margin-top: 12px; font: 13px var(--sans); color: var(--texte-second); }
+  .legende-barres i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+
   /* Pastilles des langages et outils */
   .pastilles { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 0; padding: 0; list-style: none; }
   .pastilles li { font: 500 13.5px/1 var(--mono); padding: 7px 10px; border: 1px solid var(--filet-fort); border-radius: 3px; background: var(--fond); }
@@ -143,6 +167,10 @@
     <h1>Clippeur Twitch</h1>
     <p class="chapo">Un programme qui regarde le replay d'un live Twitch, repère les moments forts et les monte en clips verticaux prêts pour TikTok : webcam en haut, jeu en dessous, paroles en sous-titres. Il tourne sur un PC sans carte graphique, et n'utilise aucun service payant.</p>
     <p class="signature">Bastian Poirier · projet personnel · Python, FFmpeg, IA locale</p>
+    <div class="ia-locale">
+      <p class="ia-titre">Ce projet fait tourner sept modèles d'IA en local, sur le processeur</p>
+      <p>Aucune API dans le cloud, aucune clé, aucun abonnement. J'ai choisi, téléchargé et branché moi-même chaque modèle dans le programme : un modèle de langage de 7 milliards de paramètres (Qwen 2.5, via llama.cpp) qui juge les clips et écrit leurs titres, Whisper pour la transcription, et cinq petits modèles de vision et d'audio exécutés avec ONNX Runtime et OpenCV. La note finale d'un clip vient pour <b>60 % de l'avis de l'IA</b> et pour <b>40 % des signaux mesurés</b> : <a href="#ia">voir comment</a>.</p>
+    </div>
     <div class="origine">
       <span class="fleche" aria-hidden="true">↳</span>
       <span><b>Adaptation de mon premier projet, <a href="https://bastianpoirier.github.io/clippeur-de-film/">Clippeur de film</a>.</b>
@@ -150,7 +178,8 @@
     </div>
     <ul class="pastilles" aria-label="Langages et outils principaux">
       <li class="langage">Python 3.12</li><li class="langage">HTML · CSS · JavaScript</li><li class="langage">Batch Windows</li>
-      <li>FFmpeg</li><li>Whisper</li><li>llama.cpp · Qwen 2.5</li><li>ONNX Runtime</li><li>OpenCV</li><li>RapidOCR</li><li>NumPy</li><li>yt-dlp</li><li>API TikTok</li><li>pytest</li>
+      <li class="ia">IA locale : llama.cpp · Qwen 2.5</li><li class="ia">Whisper</li><li class="ia">ONNX Runtime</li><li class="ia">OpenCV · YuNet</li><li class="ia">RapidOCR</li>
+      <li>FFmpeg</li><li>NumPy</li><li>yt-dlp</li><li>API TikTok</li><li>pytest</li>
     </ul>
   </div>
 
@@ -182,6 +211,80 @@
         </tbody>
       </table>
     </div>
+
+    <h2 id="ia">L'IA en local</h2>
+    <p>C'est la partie du projet sur laquelle j'ai le plus appris. Pas d'API d'OpenAI ou d'Anthropic : chaque modèle est un fichier téléchargé une fois depuis Hugging Face, chargé en mémoire par le programme et exécuté sur le processeur d'un PC ordinaire. Il a fallu choisir des modèles assez petits pour tourner sans carte graphique, les faire dialoguer avec le reste du code, et contourner leurs défauts.</p>
+    <div class="tableau">
+      <table>
+        <thead><tr><th>Modèle</th><th>Exécuté par</th><th class="nombre">Taille</th><th>Ce qu'il fait</th></tr></thead>
+        <tbody>
+          <tr><td class="outil">Qwen 2.5 7B</td><td class="outil">llama.cpp</td><td class="taille">4,7 Go</td><td class="role">Lit chaque candidat, répond à huit questions, classe les candidats, écrit le titre et la légende</td></tr>
+          <tr><td class="outil">Whisper small</td><td class="outil">faster-whisper</td><td class="taille">460 Mo</td><td class="role">Transcrit le live entier, avec l'horaire de chaque mot</td></tr>
+          <tr><td class="outil">AST</td><td class="outil">ONNX Runtime</td><td class="taille">90 Mo</td><td class="role">Reconnaît rires, cris, explosions et coups de feu</td></tr>
+          <tr><td class="outil">FER+</td><td class="outil">ONNX Runtime</td><td class="taille">35 Mo</td><td class="role">Lit l'expression du visage dans la webcam, deux fois par seconde</td></tr>
+          <tr><td class="outil">WeSpeaker</td><td class="outil">ONNX Runtime</td><td class="taille">26 Mo</td><td class="role">Calcule l'empreinte de chaque voix : qui parle, le streamer ou un autre joueur</td></tr>
+          <tr><td class="outil">YuNet</td><td class="outil">OpenCV</td><td class="taille">0,2 Mo</td><td class="role">Détecte les visages pour trouver la webcam</td></tr>
+          <tr><td class="outil">RapidOCR</td><td class="outil">ONNX Runtime</td><td class="taille">31 Mo</td><td class="role">Lit le texte affiché par le jeu</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Faire travailler un modèle de langage sur un PC</h3>
+    <p>Le modèle de langage est le plus lourd. Je l'utilise en version compressée (quantification 4 bits, format GGUF), ce qui le fait passer de 15 Go à 4,7 Go, et llama.cpp le fait tourner avec un fil par cœur physique du processeur : au-delà, il ralentit au lieu d'accélérer. Compter une demi-minute par candidat. Pour qu'il soit utilisable par un programme et pas seulement lisible par un humain :</p>
+    <ul class="liste">
+      <li><b>Il répond en JSON</b>, avec des champs imposés, que le programme lit directement. Une réponse illisible est ignorée sans faire planter l'analyse.</li>
+      <li><b>Sa température est à 0</b> : le même passage reçoit toujours le même avis, ce qui rend les résultats reproductibles.</li>
+      <li><b>Ses réponses sont gardées en cache</b> : relancer l'analyse ne le refait pas réfléchir sur les passages déjà lus.</li>
+      <li><b>Il sait qui parle</b> : grâce à WeSpeaker, la transcription qu'il reçoit indique « Streamer : … » ou « Autre voix : … ».</li>
+      <li><b>Il est facultatif</b> : sans lui (<code>--sans-ia</code>), le programme garde le classement par signaux.</li>
+    </ul>
+
+    <h2>Le tri final : 60 % IA, 40 % signaux</h2>
+    <p>Les sept signaux savent repérer <i>quand</i> il se passe quelque chose : le chat s'emballe, la voix monte, le visage change. Ils ne savent pas si ce qui se passe vaut la peine d'être regardé. Un long monologue énervé sur un bug du jeu fait monter les mêmes courbes qu'une vraie dispute avec un autre joueur. Le modèle de langage, lui, lit ce qui est dit et peut faire la différence. Le tri se fait donc en trois temps.</p>
+
+    <h3>1. Les signaux proposent, deux fois trop</h3>
+    <p>Pour 5 clips demandés, les signaux sélectionnent les 10 meilleurs passages. Chacun garde sa <b>note de signaux</b>, entre 0 et 1.</p>
+
+    <h3>2. L'IA donne une note d'intérêt sur 10</h3>
+    <p>Demander directement « note ce passage sur 10 » à un petit modèle ne marche pas : il répond presque toujours 6. Il répond bien mieux à des questions fermées, et il compare mieux qu'il ne note. La note d'intérêt est donc faite de deux moitiés.</p>
+    <p><b>Moitié questions (5 points).</b> Le modèle lit les paroles et le chat du passage et répond par oui ou non à huit questions. Chaque oui rapporte des points, avec plus de poids pour ce qui fait un bon clip :</p>
+    <div class="tableau">
+      <table>
+        <thead><tr><th>Question</th><th class="nombre">Points</th></tr></thead>
+        <tbody>
+          <tr><td>Quelqu'un s'énerve (dispute, le ton monte)</td><td class="nombre">3</td></tr>
+          <tr><td>Quelqu'un est choqué ou très surpris</td><td class="nombre">3</td></tr>
+          <tr><td>Quelqu'un rit aux éclats</td><td class="nombre">3</td></tr>
+          <tr><td>Le streamer a un vrai échange avec une autre personne</td><td class="nombre">2</td></tr>
+          <tr><td>Il se passe un événement précis</td><td class="nombre">1</td></tr>
+          <tr><td>On comprend la scène sans avoir vu le reste du live</td><td class="nombre">1</td></tr>
+          <tr><td>Le passage a une chute ou une réplique marquante</td><td class="nombre">1</td></tr>
+          <tr><td>Le chat réagit fortement</td><td class="nombre">1</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Le total, sur 15, est ramené sur 5.</p>
+    <p><b>Moitié classement (5 points).</b> Le modèle résume ensuite chaque candidat en une phrase, puis reçoit les dix résumés ensemble et les classe du plus au moins intéressant. Le premier reçoit 5 points, le dernier 0, et les autres s'étalent entre les deux. Ce classement force l'écart entre des candidats que les questions jugeraient à égalité.</p>
+<pre class="formule">intérêt = 5 × points / 15  +  5 × (1 − rang / 9)</pre>
+    <p>avec le rang de 0 (premier) à 9 (dixième) quand il y a dix candidats.</p>
+    <p>Un candidat sous 5 sur 10 est écarté, même s'il reste alors moins de clips que demandé : mieux vaut trois bons clips que cinq dont deux ennuyeux.</p>
+
+    <h3>3. Les deux notes sont mélangées</h3>
+<pre class="formule">note finale = 0,6 × intérêt / 10
+            + 0,4 × signaux / meilleur signal</pre>
+    <p>La note de signaux est d'abord divisée par celle du meilleur candidat, pour que les deux parts aillent de 0 à 1. Puis :</p>
+    <ul class="liste">
+      <li><b>60 % pour l'IA</b>, parce que c'est elle qui juge ce que les signaux ne voient pas : est-ce drôle, est-ce compréhensible hors contexte, y a-t-il une chute. C'est la question qui compte pour un clip.</li>
+      <li><b>40 % pour les signaux</b>, parce que l'IA a des angles morts. Elle ne voit pas l'image, elle lit une transcription automatique avec des fautes, et un modèle de 7 milliards de paramètres se trompe parfois. Les signaux, eux, mesurent des faits : des dizaines de personnes qui écrivent « MDR » en même temps, un visage qui éclate de rire. Ils servent de garde-fou.</li>
+    </ul>
+    <p>Sur le live de la figure, le clip n° 1 reçoit oui à cinq questions : dispute (3), échange (2), événement, compris seul, chute (1 chacun), soit 8 points sur 15, donc 2,7 sur 5. Il est classé premier des dix : 5 sur 5. Son intérêt vaut 7,7, arrondi à 8 sur 10. C'est aussi le meilleur candidat aux signaux :</p>
+<pre class="formule">0,6 × 8 / 10  +  0,4 × 0,607 / 0,607
+=  0,48  +  0,40  =  0,88</pre>
+    <figure class="parts" aria-labelledby="legende-fig2">
+      <div class="barres" id="barres"></div>
+      <div class="legende-barres"><span><i style="background: var(--accent)"></i>Part de l'IA (60 % au plus)</span><span><i style="background: var(--texte-legende)"></i>Part des signaux (40 % au plus)</span></div>
+      <figcaption id="legende-fig2"><b>Fig. 2.</b> La note finale des cinq clips retenus, sur 100. Les signaux classent les clips presque à égalité (de 52 à 61) ; c'est l'avis de l'IA qui place la dispute du clip n° 1 nettement devant, et qui fait passer le clip n° 5 (intérêt 5 sur 10) derrière le n° 4, pourtant moins bien noté par les signaux.</figcaption>
+    </figure>
 
     <h2>Langages et outils</h2>
     <p>Tout le programme est écrit en <b>Python</b>, environ 4 000 lignes réparties en un module par étape, plus 700 lignes de tests. Les modèles d'IA sont petits, gratuits, et tournent sur le processeur : ils sont téléchargés une fois depuis Hugging Face, puis toute l'analyse se fait sans connexion.</p>
@@ -232,7 +335,7 @@
      + 0,05 × gameplay
      + 0,05 × sons
      + 0,05 × volume</pre>
-    <p>Chaque terme vaut entre 0 et 1. Un signal absent (pas de chat, vidéo trop petite pour lire le texte) laisse sa part aux autres. Quand deux signaux montent en même temps, la note gagne 10 % ; à trois, 25 %. Le classement final mêle ensuite 60 % de l'avis du modèle de langage et 40 % de cette note.</p>
+    <p>Chaque terme vaut entre 0 et 1. Un signal absent (pas de chat, vidéo trop petite pour lire le texte) laisse sa part aux autres. Quand deux signaux montent en même temps, la note gagne 10 % ; à trois, 25 %. Le classement final mêle ensuite 60 % de l'avis du modèle de langage et 40 % de cette note : <a href="#ia">voir plus haut</a>.</p>
 
     <h2>Sur un live de trois heures</h2>
     <p>Sur le live de la figure, le programme retient cinq clips d'une minute environ. Quatre tombent dans le même quart d'heure, une scène de jeu de rôle où le streamer se dispute puis rit avec d'autres joueurs : c'est là que l'émotion, le dialogue et la voix montent ensemble.</p>
@@ -244,13 +347,11 @@
     </div>
     <p>Dans chaque clip, entre 8 et 23 secondes de blancs ont été coupées, puis le clip a été prolongé d'autant pour garder sa minute.</p>
 
-    <h2>Trois points moins simples qu'ils n'en ont l'air</h2>
+    <h2>Deux points moins simples qu'ils n'en ont l'air</h2>
     <h3>Trouver la webcam</h3>
     <p>Chaque streamer place sa caméra à un endroit différent, parfois ronde, parfois détourée. Le programme prend 24 images réparties sur le live et y cherche les visages avec YuNet : celui du streamer est le seul qui reste au même endroit. Autour de lui, le cadre de la caméra est la zone qui ne change presque pas pendant que le jeu, lui, change sans arrêt. Une image de contrôle montre le cadre retenu, et on peut le donner à la main si la détection se trompe.</p>
     <h3>Couper les blancs sans couper les rires</h3>
     <p>Un clip TikTok ne supporte pas les temps morts. Le programme retire tout passage de plus de 0,45 s où personne ne parle, mais garde un rire, un cri ou une fusillade : leur volume est comparé à celui des paroles du clip. Un fondu de trois centièmes de seconde évite le « clac » à chaque coupe, et les sous-titres sont recalés sur le nouveau montage.</p>
-    <h3>Faire juger un clip par une IA sans payer d'API</h3>
-    <p>Les signaux repèrent les moments où il se passe quelque chose, pas ceux qui valent d'être regardés. Qwen 2.5, un modèle de 7 milliards de paramètres compressé à 4,7 Go, tourne sur le processeur avec llama.cpp. Il lit les paroles et le chat de deux fois plus de candidats que demandé, et répond à des questions fermées (y a-t-il une dispute ? le passage se comprend-il seul ?) plutôt que de donner une note au hasard. Ses réponses sont gardées en cache : une relance ne le refait pas réfléchir.</p>
 
     <h2>Ce qui ne va pas encore</h2>
     <ul class="liste">
@@ -400,6 +501,25 @@ clipper_une_chaine.bat</code></pre>
     }
     tr.addEventListener("click", () => { allerA(c.debut); choisir(c); });
     document.getElementById("lignes-tableau").append(tr);
+  }
+
+  // Figure 2 : la note finale de chaque clip, coupée en part de l'IA et part des signaux.
+  const barres = document.getElementById("barres");
+  for (const c of F.clips.filter(c => c.part_ia != null)) {
+    const num = Object.assign(document.createElement("span"), { className: "num", textContent: `n° ${c.numero}` });
+    const barre = document.createElement("div");
+    barre.className = "barre";
+    barre.setAttribute("role", "img");
+    barre.setAttribute("aria-label", `Clip ${c.numero} : IA ${Math.round(c.part_ia * 100)}, signaux ${Math.round(c.part_signaux * 100)}`);
+    for (const [classe, valeur, texte] of [["part-ia", c.part_ia, `IA ${c.interet}/10`], ["part-signaux", c.part_signaux, "signaux"]]) {
+      const s = document.createElement("span");
+      s.className = classe;
+      s.style.width = `${valeur * 100}%`;
+      s.textContent = `${texte} · ${Math.round(valeur * 100)}`;
+      barre.append(s);
+    }
+    const total = Object.assign(document.createElement("span"), { className: "total", textContent: Math.round(c.note * 100) });
+    barres.append(num, barre, total);
   }
 
   choisir(F.clips[0]);

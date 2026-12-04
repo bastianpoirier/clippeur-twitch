@@ -42,6 +42,10 @@ def main(dossier: Path) -> None:
         "pistes": courbes,
         "clips": [{"numero": c["numero"], "debut": round(c["debut"]), "fin": round(c["fin"]), "pic": round(c["pic"]),
                    "note": c["note"], "interet": c.get("interet"), "type": c["type"],
+                   "note_signaux": c.get("note_signaux"),
+                   # note = 0,6 × intérêt / 10 + 0,4 × signaux ramenés au meilleur candidat : les deux parts
+                   "part_ia": round(0.6 * c["interet"] / 10, 3) if c.get("interet") is not None else None,
+                   "part_signaux": round(c["note"] - 0.6 * c["interet"] / 10, 3) if c.get("interet") is not None else None,
                    "blancs": c.get("blancs_retires", 0), "raison": _raison(c["raison"])} for c in clips],
     }
     sortie = RACINE / "assets" / "frise.js"

@@ -2,6 +2,8 @@
 
 On lui donne le replay d'un live Twitch et son chat. Il repère les moments forts, trouve la webcam du streamer et exporte des clips verticaux 1080×1920 : webcam en haut, jeu en dessous, paroles en sous-titres. Un clip peut ensuite être envoyé sur TikTok.
 
+> **IA en local.** Le projet fait tourner sept modèles d'IA sur le processeur du PC, sans API dans le cloud ni abonnement : un modèle de langage de 7 milliards de paramètres (Qwen 2.5, via llama.cpp) qui juge les clips et écrit leurs titres, Whisper pour la transcription, et cinq petits modèles de vision et d'audio (AST, FER+, WeSpeaker, YuNet, RapidOCR) exécutés avec ONNX Runtime et OpenCV. La note finale d'un clip vient pour **60 % de l'avis de l'IA** et pour **40 % des signaux mesurés** : voir [Le tri final](#le-tri-final--60--ia-40--signaux).
+
 [Présentation du projet](https://bastianpoirier.github.io/clippeur-twitch/) · [Projet d'origine : Clippeur de film](https://github.com/bastianpoirier/clippeur-de-film)
 
 ![Clippeur Twitch : les signaux mesurés sur un live de trois heures et les clips retenus](assets/apercu.png)
@@ -150,7 +152,24 @@ Les signaux repèrent les moments où il se passe quelque chose, pas ceux qui va
 - une note d'intérêt sur 10, faite de questions fermées (dispute, choc et fou rire comptent triple, vrai échange double ; événement précis, compréhensible seul, chute, réaction du chat) et d'un classement de tous les candidats entre eux : les clips sous `--interet-minimum` (5 par défaut) sont écartés, quitte à en garder moins que demandé ;
 - le titre affiché au début du clip : le nom du streamer et ce qu'il fait dans ce passage.
 
-Le classement final mêle 60 % d'intérêt jugé et 40 % de signaux. Les lectures sont gardées en cache. Les consignes données au modèle sont en haut de `titres.py`.
+Le modèle est la version compressée en 4 bits (GGUF Q4_K_M) et tourne avec un fil par cœur physique. Il répond en JSON, à température 0 (le même passage reçoit toujours le même avis), et ses lectures sont gardées en cache. Les consignes données au modèle sont en haut de `titres.py`.
+
+### Le tri final : 60 % IA, 40 % signaux
+
+Un petit modèle à qui l'on demande « note ce passage sur 10 » répond presque toujours 6. Il répond mieux à des questions fermées, et compare mieux qu'il ne note. La note d'intérêt est donc faite de deux moitiés :
+
+- **questions, 5 points** : oui ou non à huit questions ; colère, choc et fou rire valent 3 points, un vrai échange 2, événement précis, compréhensible seul, chute et réaction du chat 1. Le total sur 15 est ramené sur 5 ;
+- **classement, 5 points** : le modèle résume chaque candidat en une phrase, puis classe tous les résumés ensemble ; le premier reçoit 5 points, le dernier 0.
+
+```
+intérêt     = 5 × points / 15  +  5 × (1 − rang / (candidats − 1))
+note finale = 0,6 × intérêt / 10  +  0,4 × signaux / meilleur signal
+```
+
+- **60 % pour l'IA** : elle juge ce que les signaux ne voient pas (est-ce drôle, compréhensible hors contexte, y a-t-il une chute). Un monologue énervé sur un bug fait monter les mêmes courbes qu'une vraie dispute ; seul le texte fait la différence.
+- **40 % pour les signaux** : l'IA ne voit pas l'image, lit une transcription avec des fautes et se trompe parfois. Les signaux mesurent des faits (le chat qui s'emballe, un visage qui éclate de rire) et servent de garde-fou. Ils sont ramenés au meilleur candidat pour aller, comme l'intérêt, de 0 à 1.
+
+Exemple, le meilleur clip d'un live de trois heures : oui à dispute (3), échange (2), événement, compris seul et chute (1 chacun), soit 8/15 → 2,7 sur 5 ; classé premier des dix → 5 sur 5 ; intérêt 7,7, arrondi à 8. Meilleur candidat aux signaux (0,607). Note finale : 0,6 × 0,8 + 0,4 × 1 = **0,88**. Le poids de l'IA départage ici des clips que les signaux notaient presque à égalité (de 0,52 à 0,61).
 
 Avec `--sans-ia`, les clips gardent le classement par signaux et reçoivent un titre simple : le nom du streamer suivi de sa phrase marquante. Le titre reste 5 secondes à l'écran, sur un cartouche blanc posé entre la webcam et le jeu (`--duree-titre 0` : pendant tout le clip ; `--sans-titre` : pas de titre). Le nom du streamer est lu dans le fichier du chat, ou donné avec `--streamer`.
 
