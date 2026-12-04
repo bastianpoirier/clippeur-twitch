@@ -237,7 +237,7 @@ Le PC doit être allumé à cette heure-là. `schtasks /Delete /TN "Clippeur Twi
 | `outils/` | `construire_frise.py`, qui régénère la figure à partir d'une analyse (`output\<replay>`), et `apercu.html`, la source de l'image d'aperçu |
 | `*.bat` | Lancement en double-clic et mode automatique |
 
-`replays/`, `cache/`, `output/` et `clips_finaux/` restent sur le PC : ils sont exclus de Git. La figure de la présentation ne publie que des chiffres (courbes, horaires, notes), ni image ni paroles du live.
+`replays/`, `cache/`, `output/` et `clips_finaux/` restent sur le PC : ils sont exclus de Git. La présentation montre un clip exporté par l'outil (`assets/clip.mp4`, version web du clip n° 1, publié avec l'accord du streamer) ; sa figure des signaux ne publie que des chiffres (courbes, horaires, notes).
 
 ## Droits
 

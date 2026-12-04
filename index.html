@@ -93,7 +93,16 @@
   pre.formule { font: 15px/1.7 var(--mono); background: none; border: none; border-left: 3px solid var(--accent); border-radius: 0; padding: 2px 0 2px 16px; }
 
   /* Figure 1 : les signaux d'un live de trois heures */
-  figure.mesures { margin: 48px auto 8px; }
+  /* Le clip et la figure des signaux, côte à côte ; l'un sous l'autre sur un écran étroit */
+  .vitrine { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 36px; align-items: start; margin-top: 48px; }
+  figure.clip { margin: 0; }
+  figure.clip video { display: block; width: 100%; height: auto; aspect-ratio: 9 / 16; background: #000; border-radius: 6px; }
+  figure.clip figcaption { margin-top: 12px; }
+  figure.mesures { margin: 0; min-width: 0; }
+  @media (max-width: 820px) {
+    .vitrine { grid-template-columns: 1fr; }
+    figure.clip { max-width: 320px; margin: 0 auto; }
+  }
   .pistes { position: relative; display: grid; grid-template-columns: 7.5rem 1fr; column-gap: 12px; row-gap: 3px; font: 12.5px/1 var(--sans); }
   .pistes .nom { color: var(--texte-second); display: flex; align-items: center; justify-content: flex-end; text-align: right; }
   .pistes .nom small { color: var(--texte-legende); font-size: 11px; margin-left: 4px; }
@@ -183,12 +192,18 @@
     </ul>
   </div>
 
-  <figure class="mesures large" aria-labelledby="legende-fig1">
-    <div class="pistes" id="pistes"></div>
-    <div class="controles"><button type="button" id="lecture">Pause</button><span id="horloge">0:00:00</span></div>
-    <div class="lecture-extrait" id="lecture-extrait" aria-live="polite"></div>
-    <figcaption id="legende-fig1"><b>Fig. 1.</b> Ce que le programme mesure sur un vrai live de GTA RP de trois heures. Chaque ligne est un signal, calculé seconde par seconde ; la ligne du bas est la note qui en résulte. En haut, les cinq clips retenus. Survolez ou touchez un clip pour voir pourquoi il a été choisi. Seuls les chiffres sont publiés : ni image, ni paroles du live.</figcaption>
-  </figure>
+  <div class="vitrine large">
+    <figure class="clip" aria-labelledby="legende-clip">
+      <video src="assets/clip.mp4" poster="assets/clip.jpg" controls playsinline preload="metadata" width="720" height="1280"></video>
+      <figcaption id="legende-clip"><b>Fig. 1.</b> Le clip n° 1, tel que l'outil l'a exporté : accroche d'ouverture, titre écrit par l'IA locale, webcam en haut, jeu en dessous, sous-titres mot à mot, blancs coupés. Extrait du live de <a href="https://www.twitch.tv/vlad_cka">Vlad_CKA</a>, publié avec son accord.</figcaption>
+    </figure>
+    <figure class="mesures" aria-labelledby="legende-fig1">
+      <div class="pistes" id="pistes"></div>
+      <div class="controles"><button type="button" id="lecture">Pause</button><span id="horloge">0:00:00</span></div>
+      <div class="lecture-extrait" id="lecture-extrait" aria-live="polite"></div>
+      <figcaption id="legende-fig1"><b>Fig. 2.</b> Ce que le programme a mesuré sur ce live de trois heures pour trouver ce clip. Chaque ligne est un signal, calculé seconde par seconde ; la ligne du bas est la note qui en résulte. En haut, les cinq clips retenus ; le n° 1, celui de la vidéo, est en rouge. Survolez ou touchez un clip pour voir pourquoi il a été choisi.</figcaption>
+    </figure>
+  </div>
 
   <article class="colonne">
     <h2>D'où vient le projet</h2>
@@ -277,13 +292,13 @@
       <li><b>60 % pour l'IA</b>, parce que c'est elle qui juge ce que les signaux ne voient pas : est-ce drôle, est-ce compréhensible hors contexte, y a-t-il une chute. C'est la question qui compte pour un clip.</li>
       <li><b>40 % pour les signaux</b>, parce que l'IA a des angles morts. Elle ne voit pas l'image, elle lit une transcription automatique avec des fautes, et un modèle de 7 milliards de paramètres se trompe parfois. Les signaux, eux, mesurent des faits : des dizaines de personnes qui écrivent « MDR » en même temps, un visage qui éclate de rire. Ils servent de garde-fou.</li>
     </ul>
-    <p>Sur le live de la figure, le clip n° 1 reçoit oui à cinq questions : dispute (3), échange (2), événement, compris seul, chute (1 chacun), soit 8 points sur 15, donc 2,7 sur 5. Il est classé premier des dix : 5 sur 5. Son intérêt vaut 7,7, arrondi à 8 sur 10. C'est aussi le meilleur candidat aux signaux :</p>
+    <p>Le clip n° 1, celui de la vidéo en haut de page, reçoit oui à cinq questions : dispute (3), échange (2), événement, compris seul, chute (1 chacun), soit 8 points sur 15, donc 2,7 sur 5. Il est classé premier des dix : 5 sur 5. Son intérêt vaut 7,7, arrondi à 8 sur 10. C'est aussi le meilleur candidat aux signaux :</p>
 <pre class="formule">0,6 × 8 / 10  +  0,4 × 0,607 / 0,607
 =  0,48  +  0,40  =  0,88</pre>
     <figure class="parts" aria-labelledby="legende-fig2">
       <div class="barres" id="barres"></div>
       <div class="legende-barres"><span><i style="background: var(--accent)"></i>Part de l'IA (60 % au plus)</span><span><i style="background: var(--texte-legende)"></i>Part des signaux (40 % au plus)</span></div>
-      <figcaption id="legende-fig2"><b>Fig. 2.</b> La note finale des cinq clips retenus, sur 100. Les signaux classent les clips presque à égalité (de 52 à 61) ; c'est l'avis de l'IA qui place la dispute du clip n° 1 nettement devant, et qui fait passer le clip n° 5 (intérêt 5 sur 10) derrière le n° 4, pourtant moins bien noté par les signaux.</figcaption>
+      <figcaption id="legende-fig2"><b>Fig. 3.</b> La note finale des cinq clips retenus, sur 100. Les signaux classent les clips presque à égalité (de 52 à 61) ; c'est l'avis de l'IA qui place la dispute du clip n° 1 nettement devant, et qui fait passer le clip n° 5 (intérêt 5 sur 10) derrière le n° 4, pourtant moins bien noté par les signaux.</figcaption>
     </figure>
 
     <h2>Langages et outils</h2>
@@ -338,7 +353,7 @@
     <p>Chaque terme vaut entre 0 et 1. Un signal absent (pas de chat, vidéo trop petite pour lire le texte) laisse sa part aux autres. Quand deux signaux montent en même temps, la note gagne 10 % ; à trois, 25 %. Le classement final mêle ensuite 60 % de l'avis du modèle de langage et 40 % de cette note : <a href="#ia">voir plus haut</a>.</p>
 
     <h2>Sur un live de trois heures</h2>
-    <p>Sur le live de la figure, le programme retient cinq clips d'une minute environ. Quatre tombent dans le même quart d'heure, une scène de jeu de rôle où le streamer se dispute puis rit avec d'autres joueurs : c'est là que l'émotion, le dialogue et la voix montent ensemble.</p>
+    <p>Sur le live des figures 1 et 2, le programme retient cinq clips d'une minute environ. Quatre tombent dans le même quart d'heure, une scène de jeu de rôle où le streamer se dispute puis rit avec d'autres joueurs : c'est là que l'émotion, le dialogue et la voix montent ensemble.</p>
     <div class="tableau">
       <table id="tableau">
         <thead><tr><th class="nombre">N°</th><th>Début</th><th>Type</th><th class="nombre">Note</th><th class="nombre">IA</th><th>Pourquoi il a été retenu</th></tr></thead>
