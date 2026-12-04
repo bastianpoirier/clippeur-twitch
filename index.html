@@ -119,11 +119,18 @@
   .regle { grid-column: 2; position: relative; height: 22px; color: var(--texte-legende); font: 12px var(--mono); white-space: nowrap; }
   .regle span { position: absolute; top: 6px; transform: translateX(-50%); }
   .regle span:first-child { transform: none; }
-  .regle.rapprochee span:first-child { transform: translateX(-50%); }
 
   .zone-lecture { position: absolute; inset: 0; grid-column: 2; pointer-events: none; }
   .tete { position: absolute; top: 0; bottom: 0; width: 1.5px; margin-left: -.75px; background: var(--accent); }
   .controles { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 14px 0 0; font: 13px var(--mono); color: var(--texte-legende); }
+  /* Temps du clip et instant correspondant du live, en grand : on voit où le montage va chercher chaque morceau */
+  .temps { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 14px; margin: 14px 0 0; }
+  .temps > div { display: flex; flex-direction: column; }
+  .temps .grand { font: 500 30px/1.1 var(--mono); color: var(--texte); letter-spacing: -.02em; }
+  .temps .grand.live { color: var(--accent); }
+  .temps .unite { font: 12.5px/1.4 var(--sans); color: var(--texte-legende); }
+  .temps .fleche-temps { font: 500 22px/33px var(--sans); color: var(--texte-legende); }
+  .temps .note-temps { flex-basis: 100%; font: 14px/1.4 var(--sans); color: var(--texte-second); min-height: 1.4em; }
   .controles button { font: 500 13px var(--sans); color: var(--texte); background: none; border: 1px solid var(--filet-fort);
     border-radius: 3px; padding: 5px 10px; cursor: pointer; }
   .controles button:hover { border-color: var(--texte); }
@@ -202,7 +209,8 @@
     </figure>
     <figure class="mesures" aria-labelledby="legende-fig1">
       <div class="pistes" id="pistes"></div>
-      <div class="controles"><button type="button" id="lecture">Lancer le clip</button><button type="button" id="vue">Voir le passage de près</button><span id="horloge"></span></div>
+      <div class="controles"><button type="button" id="lecture">Lancer le clip</button><button type="button" id="vue">Voir le passage de près</button></div>
+      <div class="temps" aria-live="off"><div><span class="grand" id="horloge-clip">0:00</span><span class="unite">dans le clip</span></div><span class="fleche-temps" aria-hidden="true">→</span><div><span class="grand live" id="horloge">0:00:00</span><span class="unite">dans le live</span></div><span class="note-temps" id="horloge-note"></span></div>
       <div class="lecture-extrait" id="lecture-extrait" aria-live="polite"></div>
       <figcaption id="legende-fig1"><b>Fig. 2.</b> Ce que le programme a mesuré sur ce live de trois heures pour trouver ce clip. Chaque ligne est un signal, calculé seconde par seconde ; la ligne du bas est la note qui en résulte. En haut, les cinq clips retenus ; le n° 1, celui de la vidéo, est en rouge. Lancez la vidéo : la figure se rapproche du passage et la tête de lecture suit le découpage, l'accroche d'ouverture d'abord, puis les morceaux gardés, en sautant les blancs coupés.</figcaption>
     </figure>
@@ -408,11 +416,8 @@ clipper_une_chaine.bat</code></pre>
   const premiere = t => t.replace(/^./, c => c.toUpperCase());
   const CLIP = F.clips[0];  // celui de la vidéo
 
-  const CLIP0 = F.clips[0];
-  const COMPLETE = { debut: 0, fin: F.duree, pistes: F.pistes, origine: 0, pas: F.duree / F.pistes.globale.length };
-  // La vue rapprochée commence pile au début de la scène : la tête de lecture part du bord gauche.
-  const RAPPROCHEE = { debut: (CLIP0.montage[1] || CLIP0.montage[0] || [CLIP0.debut])[0], fin: F.zoom.fin,
-                       pistes: F.zoom.pistes, origine: F.zoom.debut, pas: F.zoom.pas };
+  const COMPLETE = { debut: 0, fin: F.duree, pistes: F.pistes };
+  const RAPPROCHEE = { debut: F.zoom.debut, fin: F.zoom.fin, pistes: F.zoom.pistes };
   let vue = COMPLETE;
   const pc = s => `${((s - vue.debut) / (vue.fin - vue.debut) * 100).toFixed(3)}%`;
   const dedansVue = (a, b) => b > vue.debut && a < vue.fin;
@@ -435,11 +440,10 @@ clipper_une_chaine.bat</code></pre>
   // Une courbe en escalier par signal, de 0 (en bas) à 1 (en haut).
   function courbe(trace, valeurs, couleur) {
     const n = valeurs.length;
-    const x0 = (vue.debut - vue.origine) / vue.pas, x1 = (vue.fin - vue.origine) / vue.pas;  // partie visible
     let d = "M0 100";
     valeurs.forEach((v, i) => { const y = 100 - Math.min(v, 1) * 92; d += ` L${i} ${y} L${i + 1} ${y}`; });
     d += ` L${n} 100 Z`;
-    trace.innerHTML = `<svg viewBox="${x0} 0 ${x1 - x0} 100" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="${couleur}"/></svg>`;
+    trace.innerHTML = `<svg viewBox="0 0 ${n} 100" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="${couleur}"/></svg>`;
   }
 
   let elements = [], tete = null, survol = null;
@@ -488,12 +492,11 @@ clipper_une_chaine.bat</code></pre>
     // Règle : toutes les 30 minutes sur le live entier, toutes les minutes de près.
     const regle = document.createElement("div");
     regle.className = "regle";
-    regle.classList.toggle("rapprochee", vue === RAPPROCHEE);
-    const pas = vue === COMPLETE ? 1800 : 30;
+    const pas = vue === COMPLETE ? 1800 : 60;
     for (let s = Math.ceil(vue.debut / pas) * pas; s < vue.fin - pas / 3; s += pas) {
       const span = document.createElement("span");
       span.textContent = vue === COMPLETE ? (s === 0 ? "0" : `${Math.floor(s / 3600)} h${s % 3600 ? " 30" : ""}`)
-                                          : heure(s);
+                                          : heure(s).slice(0, -3).replace(":", " h ");
       span.style.left = pc(s);
       regle.append(span);
     }
@@ -521,23 +524,25 @@ clipper_une_chaine.bat</code></pre>
   }
 
   const bouton = document.getElementById("lecture"), horloge = document.getElementById("horloge");
+  const horlogeClip = document.getElementById("horloge-clip"), horlogeNote = document.getElementById("horloge-note");
   const boutonVue = document.getElementById("vue");
 
-  function placer(s, note, instant = s) {
+  function placer(s, note) {
     tete.style.left = pc(Math.min(Math.max(s, vue.debut), vue.fin));
     tete.style.display = s >= vue.debut && s <= vue.fin ? "" : "none";
-    horloge.textContent = `${heure(instant)} dans le live${note ? " · " + note : ""}`;
+    horloge.textContent = heure(s);
+    const t = Math.floor(video.currentTime || 0);
+    horlogeClip.textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+    horlogeNote.textContent = note ? premiere(note) : "";
     const dedans = F.clips.find(c => s >= c.debut && s <= c.fin);
     if (dedans && !survol && !elements.find(x => x.c === dedans)?.bloc.classList.contains("choisi")) choisir(dedans);
   }
 
   function suivre() {
     const { s, morceau } = instantDuLive(video.currentTime);
-    const note = morceau === 0 && CLIP.montage.length > 1 ? "accroche d'ouverture, montrée avant le début de la scène"
+    const note = morceau === 0 && CLIP.montage.length > 1 ? "accroche d'ouverture, prise plus loin dans le clip"
                                                          : `morceau ${morceau} sur ${CLIP.montage.length - 1}, blancs coupés`;
-    // Pendant l'accroche, la tête attend au début du clip : la vidéo n'a pas encore commencé la scène.
-    // Le morceau d'où vient l'accroche est encadré, plus loin sur la ligne « Découpage ».
-    placer(morceau === 0 && CLIP.montage.length > 1 ? CLIP.montage[1][0] : s, note, s);
+    placer(s, note);
     document.querySelectorAll(".extrait.joue").forEach(x => x.classList.remove("joue"));
     elements.filter(x => x.c === CLIP)[vue === RAPPROCHEE ? morceau : 0]?.bloc.classList.add("joue");
     if (!video.paused && !video.ended) requestAnimationFrame(suivre);
