@@ -114,13 +114,15 @@
     background: var(--texte-legende); opacity: .55; }
   .extrait:hover, .extrait:focus-visible { opacity: .85; }
   .extrait.choisi { background: var(--accent); opacity: 1; }
+  .extrait.accroche { background-image: repeating-linear-gradient(135deg, transparent 0 3px, rgba(255,255,255,.45) 3px 5px); }
+  .extrait.joue { outline: 2px solid var(--texte); outline-offset: 1px; }
   .regle { grid-column: 2; position: relative; height: 22px; color: var(--texte-legende); font: 12px var(--mono); white-space: nowrap; }
   .regle span { position: absolute; top: 6px; transform: translateX(-50%); }
   .regle span:first-child { transform: none; }
 
   .zone-lecture { position: absolute; inset: 0; grid-column: 2; pointer-events: none; }
   .tete { position: absolute; top: 0; bottom: 0; width: 1.5px; margin-left: -.75px; background: var(--accent); }
-  .controles { display: flex; align-items: center; gap: 12px; margin: 14px 0 0; font: 13px var(--mono); color: var(--texte-legende); }
+  .controles { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 14px 0 0; font: 13px var(--mono); color: var(--texte-legende); }
   .controles button { font: 500 13px var(--sans); color: var(--texte); background: none; border: 1px solid var(--filet-fort);
     border-radius: 3px; padding: 5px 10px; cursor: pointer; }
   .controles button:hover { border-color: var(--texte); }
@@ -199,9 +201,9 @@
     </figure>
     <figure class="mesures" aria-labelledby="legende-fig1">
       <div class="pistes" id="pistes"></div>
-      <div class="controles"><button type="button" id="lecture">Pause</button><span id="horloge">0:00:00</span></div>
+      <div class="controles"><button type="button" id="lecture">Lancer le clip</button><button type="button" id="vue">Voir le passage de près</button><span id="horloge"></span></div>
       <div class="lecture-extrait" id="lecture-extrait" aria-live="polite"></div>
-      <figcaption id="legende-fig1"><b>Fig. 2.</b> Ce que le programme a mesuré sur ce live de trois heures pour trouver ce clip. Chaque ligne est un signal, calculé seconde par seconde ; la ligne du bas est la note qui en résulte. En haut, les cinq clips retenus ; le n° 1, celui de la vidéo, est en rouge. Survolez ou touchez un clip pour voir pourquoi il a été choisi.</figcaption>
+      <figcaption id="legende-fig1"><b>Fig. 2.</b> Ce que le programme a mesuré sur ce live de trois heures pour trouver ce clip. Chaque ligne est un signal, calculé seconde par seconde ; la ligne du bas est la note qui en résulte. En haut, les cinq clips retenus ; le n° 1, celui de la vidéo, est en rouge. Lancez la vidéo : la figure se rapproche du passage et la tête de lecture suit le découpage, l'accroche d'ouverture d'abord, puis les morceaux gardés, en sautant les blancs coupés.</figcaption>
     </figure>
   </div>
 
@@ -394,13 +396,26 @@ clipper_une_chaine.bat</code></pre>
 
 <script src="assets/frise.js"></script>
 <script>
-  // Figure 1, dessinée à partir des mesures réelles de l'application (assets/frise.js).
+  // Figure 2, dessinée à partir des mesures réelles de l'application (assets/frise.js).
+  // Elle ne bouge pas seule : quand on lance la vidéo (Fig. 1), elle se rapproche du passage du clip n° 1
+  // et sa tête de lecture suit le découpage, morceau par morceau : l'accroche, puis les plans sans les blancs.
   const F = window.FRISE;
   const pistes = document.getElementById("pistes");
   const lecture = document.getElementById("lecture-extrait");
+  const video = document.querySelector("figure.clip video");
   const heure = s => { s = Math.floor(s); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
-  const pc = s => `${(s / F.duree * 100).toFixed(3)}%`;
   const premiere = t => t.replace(/^./, c => c.toUpperCase());
+  const CLIP = F.clips[0];  // celui de la vidéo
+
+  const COMPLETE = { debut: 0, fin: F.duree, pistes: F.pistes };
+  const RAPPROCHEE = { debut: F.zoom.debut, fin: F.zoom.fin, pistes: F.zoom.pistes };
+  let vue = COMPLETE;
+  const pc = s => `${((s - vue.debut) / (vue.fin - vue.debut) * 100).toFixed(3)}%`;
+  const dedansVue = (a, b) => b > vue.debut && a < vue.fin;
+
+  const signaux = [["emotion", "Émotion", "35 %"], ["dialogue", "Dialogue", "20 %"], ["chat", "Chat", "20 %"],
+                   ["paroles", "Paroles", "10 %"], ["gameplay", "Gameplay", "5 %"], ["sons", "Rires, cris", "5 %"], ["volume", "Volume", "5 %"]];
+  const gMax = Math.max(...F.pistes.globale);
 
   function ligne(nom, poids, classe) {
     const etiquette = document.createElement("div");
@@ -422,12 +437,11 @@ clipper_une_chaine.bat</code></pre>
     trace.innerHTML = `<svg viewBox="0 0 ${n} 100" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="${couleur}"/></svg>`;
   }
 
-  const zoneExtraits = ligne("Clips retenus", "", "extraits");
-  const elements = [];
+  let elements = [], tete = null, survol = null;
 
   function choisir(c) {
     document.querySelectorAll(".choisi").forEach(x => x.classList.remove("choisi"));
-    elements.find(x => x.c === c).bloc.classList.add("choisi");
+    for (const x of elements.filter(x => x.c === c)) x.bloc.classList.add("choisi");
     document.querySelector(`#tableau tr[data-numero="${c.numero}"]`)?.classList.add("choisi");
     lecture.innerHTML = "";
     const h = document.createElement("span");
@@ -436,72 +450,105 @@ clipper_une_chaine.bat</code></pre>
     lecture.append(h, document.createElement("br"), premiere(c.raison) + ".");
   }
 
-  for (const c of F.clips) {
-    const bloc = document.createElement("button");
-    bloc.type = "button";
-    bloc.className = "extrait";
-    bloc.style.left = pc(c.debut);
-    bloc.style.width = pc(c.fin - c.debut);
-    bloc.setAttribute("aria-label", `Clip n° ${c.numero}, ${c.type}, de ${heure(c.debut)} à ${heure(c.fin)}`);
-    bloc.addEventListener("mouseenter", () => { survol = c; choisir(c); });
-    bloc.addEventListener("mouseleave", () => { survol = null; });
-    bloc.addEventListener("focus", () => choisir(c));
-    bloc.addEventListener("click", () => { allerA(c.debut); choisir(c); });
-    zoneExtraits.append(bloc);
-    elements.push({ c, bloc });
+  // Redessine toute la figure pour la vue courante : le live entier, ou les quelques minutes autour du clip.
+  function dessinerVue() {
+    pistes.innerHTML = "";
+    elements = [];
+    const zoneExtraits = ligne(vue === COMPLETE ? "Clips retenus" : "Découpage", "", "extraits");
+    for (const c of F.clips) {
+      // Vue rapprochée : chaque morceau gardé du clip, les blancs coupés apparaissent comme des trous.
+      const morceaux = vue === RAPPROCHEE && c.montage.length ? c.montage.map((m, i) => [...m, i]) : [[c.debut, c.fin, -1]];
+      for (const [a, b, i] of morceaux) {
+        if (!dedansVue(a, b)) continue;
+        const bloc = document.createElement("button");
+        bloc.type = "button";
+        bloc.className = "extrait" + (i === 0 && c.montage.length > 1 && vue === RAPPROCHEE ? " accroche" : "");
+        bloc.style.left = pc(Math.max(a, vue.debut));
+        bloc.style.width = `calc(${pc(Math.min(b, vue.fin))} - ${pc(Math.max(a, vue.debut))})`;
+        bloc.setAttribute("aria-label", `Clip n° ${c.numero}, ${c.type}, de ${heure(c.debut)} à ${heure(c.fin)}`);
+        bloc.addEventListener("mouseenter", () => { survol = c; choisir(c); });
+        bloc.addEventListener("mouseleave", () => { survol = null; });
+        bloc.addEventListener("focus", () => choisir(c));
+        bloc.addEventListener("click", () => { placer(a); choisir(c); });
+        zoneExtraits.append(bloc);
+        elements.push({ c, bloc });
+      }
+    }
+    for (const [nom, libelle, poids] of signaux) {
+      const valeurs = nom === "sons" ? vue.pistes.sons.map(v => v * 3) : vue.pistes[nom];
+      courbe(ligne(libelle, poids), valeurs, `var(--piste-${nom})`);
+    }
+    courbe(ligne("Note", "", "globale"), vue.pistes.globale.map(v => v / gMax), "var(--accent)");
+
+    // Règle : toutes les 30 minutes sur le live entier, toutes les minutes de près.
+    const regle = document.createElement("div");
+    regle.className = "regle";
+    const pas = vue === COMPLETE ? 1800 : 60;
+    for (let s = Math.ceil(vue.debut / pas) * pas; s < vue.fin - pas / 3; s += pas) {
+      const span = document.createElement("span");
+      span.textContent = vue === COMPLETE ? (s === 0 ? "0" : `${Math.floor(s / 3600)} h${s % 3600 ? " 30" : ""}`)
+                                          : heure(s).slice(0, -3).replace(":", " h ");
+      span.style.left = pc(s);
+      regle.append(span);
+    }
+    pistes.append(document.createElement("div"), regle);
+
+    const zone = document.createElement("div");
+    zone.className = "zone-lecture";
+    zone.style.gridRow = `1 / span ${pistes.querySelectorAll(".trace").length}`;
+    tete = document.createElement("div");
+    tete.className = "tete";
+    zone.append(tete);
+    pistes.append(zone);
+    boutonVue.textContent = vue === COMPLETE ? "Voir le passage de près" : "Voir le live entier";
+    choisir(CLIP);
   }
 
-  const signaux = [["emotion", "Émotion", "35 %"], ["dialogue", "Dialogue", "20 %"], ["chat", "Chat", "20 %"],
-                   ["paroles", "Paroles", "10 %"], ["gameplay", "Gameplay", "5 %"], ["sons", "Rires, cris", "5 %"], ["volume", "Volume", "5 %"]];
-  for (const [nom, libelle, poids] of signaux) {
-    const valeurs = nom === "sons" ? F.pistes.sons.map(v => v * 3) : F.pistes[nom];
-    courbe(ligne(libelle, poids), valeurs, `var(--piste-${nom})`);
+  // Temps de la vidéo → instant du live : on parcourt les morceaux du montage dans l'ordre.
+  function instantDuLive(t) {
+    for (const [i, [a, b]] of CLIP.montage.entries()) {
+      if (t < b - a) return { s: a + t, morceau: i };
+      t -= b - a;
+    }
+    const [a, b] = CLIP.montage.at(-1);
+    return { s: b, morceau: CLIP.montage.length - 1 };
   }
-  const gMax = Math.max(...F.pistes.globale);
-  courbe(ligne("Note", "", "globale"), F.pistes.globale.map(v => v / gMax), "var(--accent)");
-
-  // Règle des heures : une graduation toutes les 30 minutes.
-  const regle = document.createElement("div");
-  regle.className = "regle";
-  for (let m = 0; m * 60 < F.duree - 600; m += 30) {
-    const s = document.createElement("span");
-    s.textContent = m === 0 ? "0" : `${Math.floor(m / 60)} h${m % 60 ? " 30" : ""}`;
-    s.style.left = pc(m * 60);
-    regle.append(s);
-  }
-  pistes.append(document.createElement("div"), regle);
-
-  // Tête de lecture : un tour du live en 40 secondes. Le clip qu'elle traverse est sélectionné,
-  // sauf si la souris est sur un autre. Un clic sur un clip y amène la tête.
-  const zone = document.createElement("div");
-  zone.className = "zone-lecture";
-  zone.style.gridRow = `1 / span ${pistes.querySelectorAll(".trace").length}`;
-  const tete = document.createElement("div");
-  tete.className = "tete";
-  zone.append(tete);
-  pistes.append(zone);
 
   const bouton = document.getElementById("lecture"), horloge = document.getElementById("horloge");
-  const TOUR = 40000;
-  let position = 0, enLecture = !matchMedia("(prefers-reduced-motion: reduce)").matches, precedent = null, survol = null;
+  const boutonVue = document.getElementById("vue");
 
-  function allerA(secondes) { position = secondes / F.duree; dessiner(); }
-  function dessiner() {
-    const s = position * F.duree;
-    tete.style.left = `${position * 100}%`;
-    horloge.textContent = heure(s);
+  function placer(s, note) {
+    tete.style.left = pc(Math.min(Math.max(s, vue.debut), vue.fin));
+    tete.style.display = s >= vue.debut && s <= vue.fin ? "" : "none";
+    horloge.textContent = `${heure(s)} dans le live${note ? " · " + note : ""}`;
     const dedans = F.clips.find(c => s >= c.debut && s <= c.fin);
-    if (dedans && !survol && !elements.find(x => x.c === dedans).bloc.classList.contains("choisi")) choisir(dedans);
+    if (dedans && !survol && !elements.find(x => x.c === dedans)?.bloc.classList.contains("choisi")) choisir(dedans);
   }
-  function boucle(t) {
-    if (enLecture && precedent != null) position = (position + (t - precedent) / TOUR) % 1;
-    precedent = t;
-    dessiner();
-    requestAnimationFrame(boucle);
+
+  function suivre() {
+    const { s, morceau } = instantDuLive(video.currentTime);
+    const note = morceau === 0 && CLIP.montage.length > 1 ? "accroche d'ouverture, prise plus loin dans le clip"
+                                                         : `morceau ${morceau} sur ${CLIP.montage.length - 1}, blancs coupés`;
+    placer(s, note);
+    document.querySelectorAll(".extrait.joue").forEach(x => x.classList.remove("joue"));
+    elements.filter(x => x.c === CLIP)[vue === RAPPROCHEE ? morceau : 0]?.bloc.classList.add("joue");
+    if (!video.paused && !video.ended) requestAnimationFrame(suivre);
   }
-  function majBouton() { bouton.textContent = enLecture ? "Pause" : "Lecture"; }
-  bouton.onclick = () => { enLecture = !enLecture; majBouton(); };
-  majBouton();
+
+  video.addEventListener("play", () => {
+    if (vue !== RAPPROCHEE) { vue = RAPPROCHEE; dessinerVue(); }
+    bouton.textContent = "Pause";
+    requestAnimationFrame(suivre);
+  });
+  video.addEventListener("pause", () => { bouton.textContent = "Lancer le clip"; });
+  video.addEventListener("seeked", suivre);
+  video.addEventListener("ended", () => { bouton.textContent = "Revoir le clip"; });
+  bouton.onclick = () => (video.paused ? video.play() : video.pause());
+  boutonVue.onclick = () => { vue = vue === COMPLETE ? RAPPROCHEE : COMPLETE; dessinerVue(); suivre(); };
+
+  dessinerVue();
+  placer(CLIP.debut);
+  bouton.textContent = "Lancer le clip";
 
   // Tableau des clips, du mieux noté au moins bien noté.
   for (const c of F.clips) {
@@ -514,7 +561,7 @@ clipper_une_chaine.bat</code></pre>
       if (classe) td.className = classe;
       tr.append(td);
     }
-    tr.addEventListener("click", () => { allerA(c.debut); choisir(c); });
+    tr.addEventListener("click", () => { placer(c.debut); choisir(c); });
     document.getElementById("lignes-tableau").append(tr);
   }
 
@@ -537,9 +584,7 @@ clipper_une_chaine.bat</code></pre>
     barres.append(num, barre, total);
   }
 
-  choisir(F.clips[0]);
-  if (!enLecture) allerA(F.clips[0].debut);
-  requestAnimationFrame(boucle);
+  choisir(CLIP);  // la ligne du tableau existe maintenant
 </script>
 </body>
 </html>

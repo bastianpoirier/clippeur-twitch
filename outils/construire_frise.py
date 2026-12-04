@@ -14,6 +14,7 @@ from pathlib import Path
 
 RACINE = Path(__file__).resolve().parent.parent
 POINTS = 400  # largeur de la figure : au-delà, on ne voit plus la différence
+MARGE_ZOOM = 150  # secondes montées de part et d'autre du clip dans la vue rapprochée
 
 
 def _resumer(valeurs: list[float], points: int) -> list[float]:
@@ -46,8 +47,20 @@ def main(dossier: Path) -> None:
                    # note = 0,6 × intérêt / 10 + 0,4 × signaux ramenés au meilleur candidat : les deux parts
                    "part_ia": round(0.6 * c["interet"] / 10, 3) if c.get("interet") is not None else None,
                    "part_signaux": round(c["note"] - 0.6 * c["interet"] / 10, 3) if c.get("interet") is not None else None,
-                   "blancs": c.get("blancs_retires", 0), "raison": _raison(c["raison"])} for c in clips],
+                   "blancs": c.get("blancs_retires", 0), "raison": _raison(c["raison"]),
+                   # Passages du live dans l'ordre où le clip les montre : l'accroche, puis les plans sans les blancs.
+                   # La page s'en sert pour faire avancer la tête de lecture au rythme de la vidéo.
+                   "montage": [[round(a, 2), round(b, 2)] for a, b in
+                               ([(c["accroche_visuelle"]["debut"], c["accroche_visuelle"]["fin"])]
+                                if c.get("accroche_visuelle") else []) + [tuple(p) for p in c.get("plans", [])]]}
+                  for c in clips],
     }
+    # Vue rapprochée autour du clip n° 1 (celui de la vidéo de la page), à la pleine précision du rapport.
+    premier = clips[0]
+    debut, fin = max(0, premier["debut"] - MARGE_ZOOM), min(rapport["duree"], premier["fin"] + MARGE_ZOOM)
+    i, j = int(debut // pas), int(-(-fin // pas))
+    frise["zoom"] = {"debut": i * pas, "fin": j * pas, "pas": pas,
+                     "pistes": {c["nom"]: c["valeurs"][i:j] for c in rapport["courbes"]}}
     sortie = RACINE / "assets" / "frise.js"
     sortie.write_text("// Généré par outils/construire_frise.py : ne pas modifier à la main.\n"
                       f"window.FRISE = {json.dumps(frise, ensure_ascii=False)};\n", encoding="utf-8")
